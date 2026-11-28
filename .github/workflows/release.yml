@@ -28,7 +28,7 @@ jobs:
       compile_sdk: "34"
       ndk_version: "25.1.8937393"
       submodules: "recursive"
-      pre_build_cmd: 'yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" >/dev/null || "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"'
+      pre_build_cmd: 'SDKM="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"; [ -x "$SDKM" ] || SDKM="$(command -v sdkmanager)"; "$SDKM" "cmake;3.22.1"'
       tag: ${{ inputs.tag }}
-      publish_release: ${{ inputs.publish_release }}
+      publish_release: ${{ github.event_name == 'push' || inputs.publish_release }}
     secrets: inherit
