@@ -37,7 +37,15 @@ void EV_Knife( struct event_args_s *args )
 	Vector origin( args->origin );
 
 	if( EV_IsLocal( idx ))
+	{
 		gEngfuncs.pEventAPI->EV_WeaponAnimation( args->iparam1, 2 );
+		LH_CSVR_WeaponId weap = LH_CSVR_WEAP_KNIFE_SWING;
+		if( args->iparam1 == KNIFE_STABHIT )
+			weap = LH_CSVR_WEAP_KNIFE_STAB;
+		else if( args->iparam1 == KNIFE_MIDATTACK1HIT || args->iparam1 == KNIFE_MIDATTACK2HIT || args->iparam1 == KNIFE_SHIELD_ATTACKHIT )
+			weap = LH_CSVR_WEAP_KNIFE_SLASH;
+		LH_CSVR_OnWeaponFire( weap, false, LH_CSVR_ELITES_AUTO );
+	}
 
 	//Play Swing sound
 	PLAY_EVENT_SOUND( SOUNDS_NAME );

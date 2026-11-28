@@ -35,6 +35,7 @@ const int MAX_TEXTURENAME_LENGHT = 17;   // only load first n chars of name
 const float HalfHumanHeight = 36.0f;
 
 #ifdef CLIENT_DLL
+	#include "VrLibreHaptics.h"
 	int iJumpSpectator;
 	float vJumpOrigin[3];
 	float vJumpAngles[3];
@@ -213,6 +214,10 @@ void PM_PlayStepSound(int step, float fvol)
 	{
 		return;
 	}
+
+#ifdef CLIENT_DLL
+	LH_CSVR_OnFootstep(pmove->iStepLeft != 0, fvol);
+#endif
 
 	irand = pmove->RandomLong(0, 1) + (pmove->iStepLeft * 2);
 
@@ -2581,6 +2586,12 @@ void PM_CheckWaterJump()
 
 void PM_CheckFalling()
 {
+#ifdef CLIENT_DLL
+	if (pmove->runfuncs && pmove->onground != -1 && !pmove->dead && pmove->flFallVelocity >= 180.0f)
+	{
+		LH_CSVR_OnLanding(pmove->flFallVelocity);
+	}
+#endif
 	if (pmove->onground != -1 && !pmove->dead && pmove->flFallVelocity >= PM_PLAYER_FALL_PUNCH_THRESHHOLD)
 	{
 		float fvol = 0.5f;

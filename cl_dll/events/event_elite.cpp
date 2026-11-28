@@ -53,6 +53,7 @@ void EV_FireElite( event_args_s *args, bool isRight )
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_ELITES, false, isRight ? LH_CSVR_ELITES_RIGHT : LH_CSVR_ELITES_LEFT );
 
 		if( !iBulletsLeft ) sequence = ELITE_SHOOTLEFTLAST;
 		else if( flTimeDiff >= 0.5 ) sequence = ELITE_SHOOTLEFT5;

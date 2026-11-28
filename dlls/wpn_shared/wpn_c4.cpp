@@ -19,6 +19,9 @@
 #include "weapons.h"
 #include "hltv.h"
 #include "gamerules.h"
+#ifdef CLIENT_DLL
+#include "VrLibreHaptics.h"
+#endif
 
 //#define C4MADNESS
 #ifdef CLIENT_WEAPONS
@@ -217,6 +220,9 @@ void CC4::PrimaryAttack(void)
 
 					// Play the plant sound.
 					EMIT_SOUND(edict(), CHAN_WEAPON, "weapons/c4_plant.wav", VOL_NORM, ATTN_NORM);
+#ifdef CLIENT_DLL
+					LH_CSVR_OnC4Event(LH_CSVR_C4_PLANT, NULL);
+#endif
 
 					// hide the backpack in Terrorist's models.
 					m_pPlayer->pev->body = 0;

@@ -52,6 +52,7 @@ void EV_FireP228(event_args_s *args)
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_P228, false, LH_CSVR_ELITES_AUTO );
 		int seq;
 		if( !args->bparam1 )
 		{

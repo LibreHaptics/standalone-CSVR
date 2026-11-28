@@ -31,6 +31,7 @@
 #include <cstring>
 
 #include "events.h"
+#include "VrLibreHaptics.h"
 
 #define MAX_CLIENTS 32
 
@@ -83,6 +84,8 @@ int CHud :: MsgFunc_ResetHUD(const char *pszName, int iSize, void *pbuf )
 	g_iRShell       = gEngfuncs.pEventAPI->EV_FindModelIndex( "models/rshell.mdl" );
 	g_iPShell       = gEngfuncs.pEventAPI->EV_FindModelIndex( "models/pshell.mdl" );
 	g_iShotgunShell = gEngfuncs.pEventAPI->EV_FindModelIndex( "models/shotgunshell.mdl" );
+
+	LH_CSVR_OnRoundStart();
 	
 	return 1;
 }
@@ -133,6 +136,8 @@ int CHud :: MsgFunc_InitHUD( const char *pszName, int iSize, void *pbuf )
 
 	// reset round time
 	g_flRoundTime   = 0.0f;
+
+	LH_CSVR_ResetState();
 
 	return 1;
 }

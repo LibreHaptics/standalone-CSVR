@@ -33,6 +33,7 @@
 #include "draw_util.h"
 #include "triangleapi.h"
 #include "weapontype.h"
+#include "VrLibreHaptics.h"
 
 #ifndef M_PI
 #define M_PI		3.14159265358979323846	// matches value in gcc v2 math.h
@@ -523,6 +524,7 @@ int CHudAmmo::MsgFunc_AmmoPickup( const char *pszName, int iSize, void *pbuf )
 
 	// Add ammo to the history
 	gHR.AddToHistory( HISTSLOT_AMMO, iIndex, abs(iCount) );
+	LH_CSVR_OnPickupEvent( LH_CSVR_PICKUP_AMMO );
 
 	return 1;
 }
@@ -534,6 +536,7 @@ int CHudAmmo::MsgFunc_WeapPickup( const char *pszName, int iSize, void *pbuf )
 
 	// Add the weapon to the history
 	gHR.AddToHistory( HISTSLOT_WEAP, iIndex );
+	LH_CSVR_OnPickupEvent( LH_CSVR_PICKUP_WEAPON );
 
 	if( gHUD.GetGameType() == GAME_CZERODS )
 	{
@@ -550,6 +553,14 @@ int CHudAmmo::MsgFunc_ItemPickup( const char *pszName, int iSize, void *pbuf )
 
 	// Add the weapon to the history
 	gHR.AddToHistory( HISTSLOT_ITEM, szName );
+	if( szName && (strstr( szName, "kevlar" ) != NULL || strstr( szName, "assaultsuit" ) != NULL) )
+	{
+		LH_CSVR_OnPickupEvent( LH_CSVR_PICKUP_ARMOR );
+	}
+	else
+	{
+		LH_CSVR_OnPickupEvent( LH_CSVR_PICKUP_BUY_EQUIP );
+	}
 
 	return 1;
 }
@@ -621,6 +632,7 @@ int CHudAmmo::MsgFunc_CurWeapon(const char *pszName, int iSize, void *pbuf )
 	m_pWeapon = pWeapon;
 
 	m_fFade = 200.0f; //!!!
+	LH_CSVR_OnWeaponSwitch( iId );
 
 	return 1;
 }

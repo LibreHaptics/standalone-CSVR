@@ -58,6 +58,7 @@ void EV_FireScout(event_args_s *args)
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_SCOUT, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation( Com_RandomLong(SCOUT_SHOOT, SCOUT_SHOOT2), 2 );
 	}
 

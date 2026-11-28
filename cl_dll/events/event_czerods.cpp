@@ -50,6 +50,7 @@ void EV_FireM60( event_args_t *args )
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_M249, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(1,2), 2);
 		if( !gHUD.cl_righthand->value )
 		{
@@ -199,5 +200,8 @@ void EV_CreateGlass( event_args_t *args )
 }
 void EV_GrenadeExplosion( event_args_t *args )
 {
-
+	if( args )
+	{
+		LH_CSVR_OnExplosionEvent( args->origin, 1.0f );
+	}
 }

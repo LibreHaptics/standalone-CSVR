@@ -59,6 +59,7 @@ void EV_Fireglock18( event_args_t *args )
 		EV_MuzzleFlash();
 		int seq;
 		bool isBurst = (g_iWeaponFlags & WPNSTATE_GLOCK18_BURST_MODE) != 0 || g_bGlockBurstMode;
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_GLOCK18, isBurst, LH_CSVR_ELITES_AUTO );
 		if( !args->bparam1 )
 		{
 			if( g_bHoldingShield )

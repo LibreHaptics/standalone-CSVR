@@ -55,6 +55,7 @@ void EV_FireSG552( event_args_t *args )
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_SG552, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(SG552_SHOOT1, SG552_SHOOT3), 2);
 		if( !gHUD.cl_righthand->value )
 		{

@@ -17,6 +17,9 @@
 #include "cbase.h"
 #include "player.h"
 #include "weapons.h"
+#ifdef CLIENT_DLL
+#include "VrLibreHaptics.h"
+#endif
 
 LINK_ENTITY_TO_CLASS(weapon_smokegrenade, CSmokeGrenade)
 
@@ -213,6 +216,10 @@ void CSmokeGrenade::WeaponIdle()
 		Vector vecThrow = gpGlobals->v_forward * flVel + m_pPlayer->pev->velocity;
 
 		CGrenade::ShootSmokeGrenade(m_pPlayer->pev, vecSrc, vecThrow, 1.5, m_usCreateSmoke);
+
+#ifdef CLIENT_DLL
+		LH_CSVR_OnGrenadeThrow();
+#endif
 
 		SendWeaponAnim(SMOKEGRENADE_THROW, UseDecrement() != FALSE);
 		SetPlayerShieldAnim();

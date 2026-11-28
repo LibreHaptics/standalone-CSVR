@@ -22,6 +22,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "draw_util.h"
+#include "VrLibreHaptics.h"
 
 float color[3];
 
@@ -175,6 +176,11 @@ int CHudDeathNotice :: MsgFunc_DeathMsg( const char *pszName, int iSize, void *p
 	gHUD.m_Scoreboard.DeathMsg( killer, victim );
 
 	gHUD.m_Spectator.DeathMessage(victim);
+	cl_entity_t *localPlayer = gEngfuncs.GetLocalPlayer();
+	if ( localPlayer && victim == localPlayer->index )
+	{
+		LH_CSVR_OnDeathNoticeLocal( headshot != 0, killedwith + 2 );
+	}
 	int i;
 	for ( i = 0; i < MAX_DEATHNOTICES; i++ )
 	{

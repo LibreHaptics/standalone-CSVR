@@ -26,6 +26,7 @@
 #include <stdio.h>
 
 #include "draw_util.h"
+#include "VrLibreHaptics.h"
 
 #define BAT_NAME "sprites/%d_Flashlight.spr"
 
@@ -73,10 +74,16 @@ int CHudFlashlight:: MsgFunc_FlashBat(const char *pszName,  int iSize, void *pbu
 int CHudFlashlight:: MsgFunc_Flashlight(const char *pszName,  int iSize, void *pbuf )
 {
 	BufferReader reader( pszName, pbuf, iSize );
+	int prevOn = m_fOn;
 	m_fOn = reader.ReadByte();
 	int x = reader.ReadByte();
 	m_iBat = x;
 	m_flBat = ((float)x)/100.0;
+
+	if ( m_fOn != prevOn )
+	{
+		LH_CSVR_OnFlashlightToggle( m_fOn != 0 );
+	}
 
 	return 1;
 }

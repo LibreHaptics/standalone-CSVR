@@ -32,6 +32,7 @@
 
 #include "ev_hldm.h"
 #include "com_weapons.h"
+#include "VrLibreHaptics.h"
 
 #define PAIN_NAME "sprites/%d_pain.spr"
 #define DAMAGE_NAME "sprites/%d_dmg.spr"
@@ -145,6 +146,8 @@ int CHudHealth:: MsgFunc_Health(const char *pszName,  int iSize, void *pbuf )
 		m_iHealth = x;
 	}
 
+	LH_CSVR_OnHealthChanged( x );
+
 	return 1;
 }
 
@@ -168,6 +171,7 @@ int CHudHealth:: MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf )
 	if ( damageTaken > 0 || armor > 0 )
 	{
 		CalcDamageDirection(vecFrom);
+		LH_CSVR_OnDamageMsg( armor, damageTaken, (uint32_t)bitsDamage, (const float *)vecFrom );
 		if( g_iXash )
 		{
 			float time = damageTaken * 4.0f + armor * 2.0f;

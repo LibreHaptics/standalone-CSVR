@@ -17,6 +17,9 @@
 #include "cbase.h"
 #include "player.h"
 #include "weapons.h"
+#ifdef CLIENT_DLL
+#include "VrLibreHaptics.h"
+#endif
 
 LINK_ENTITY_TO_CLASS(weapon_flashbang, CFlashbang)
 
@@ -210,6 +213,10 @@ void CFlashbang::WeaponIdle(void)
 		Vector vecThrow = gpGlobals->v_forward * flVel + m_pPlayer->pev->velocity;
 
 		CGrenade::ShootTimed(m_pPlayer->pev, vecSrc, vecThrow, 1.5);
+
+#ifdef CLIENT_DLL
+		LH_CSVR_OnGrenadeThrow();
+#endif
 
 		SendWeaponAnim(FLASHBANG_THROW, UseDecrement() != FALSE);
 		SetPlayerShieldAnim();

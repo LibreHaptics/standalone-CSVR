@@ -56,6 +56,7 @@ void EV_FireFAMAS( event_args_t *args )
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_FAMAS, (g_iWeaponFlags & WPNSTATE_FAMAS_BURST_MODE) != 0, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(FAMAS_SHOOT1,FAMAS_SHOOT3), 2);
 		if( !gHUD.cl_righthand->value )
 		{

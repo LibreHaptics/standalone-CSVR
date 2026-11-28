@@ -38,6 +38,7 @@ version.
 #include <string.h>
 #include "vgui_parser.h"
 #include "draw_util.h"
+#include "VrLibreHaptics.h"
 
 int CHudMoney::Init( )
 {
@@ -152,6 +153,7 @@ int CHudMoney::MsgFunc_Money(const char *pszName, int iSize, void *pbuf)
 	m_iDelta = m_iMoneyCount - iOldCount;
 	m_fFade = 5.0f; //fade for 5 seconds
 	m_iFlags |= HUD_DRAW;
+	LH_CSVR_OnMoneyChanged( iOldCount, m_iMoneyCount );
 	return 1;
 }
 

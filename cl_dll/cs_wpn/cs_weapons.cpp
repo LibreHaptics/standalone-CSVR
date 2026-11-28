@@ -48,6 +48,7 @@
 #include "pm_shared.h"
 #include "GameStudioModelRenderer.h"
 #include "ammohistory.h"
+#include "VrLibreHaptics.h"
 #ifndef min
 #define min(a,b)  (((a) < (b)) ? (a) : (b))
 #endif
@@ -262,6 +263,8 @@ BOOL CBasePlayerWeapon :: DefaultReload( int iClipSize, int iAnim, float fDelay,
 	m_fInReload = TRUE;
 
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + fDelay + 0.5f;
+	if ( g_runfuncs )
+		LH_CSVR_OnWeaponReload();
 	return TRUE;
 }
 
@@ -1312,7 +1315,10 @@ void HUD_WeaponsPostThink( local_state_s *from, local_state_s *to, usercmd_t *cm
 			player.m_flNextAttack = 0;
 		else if( player.m_flNextAttack <= 0 )
 		{
+			int prevSpecialReload = pWeapon->m_fInSpecialReload;
 			pWeapon->ItemPostFrame();
+			if ( g_runfuncs && pWeapon->m_fInSpecialReload && !prevSpecialReload )
+				LH_CSVR_OnWeaponReload();
 		}
 	}
 

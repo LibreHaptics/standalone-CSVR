@@ -52,6 +52,7 @@ void EV_FireUMP45(event_args_s *args)
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_UMP45, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(UMP45_SHOOT1, UMP45_SHOOT3), 2);
 		if( !gHUD.cl_righthand->value )
 		{

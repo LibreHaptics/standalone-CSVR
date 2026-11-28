@@ -65,3 +65,7 @@ release/
 *.tasks
 regamebuild/
 .vs/
+*.apk
+keystore.properties
+android/keystore.properties
+build_test_lh_*

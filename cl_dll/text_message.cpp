@@ -28,6 +28,7 @@
 #include "vgui_parser.h"
 #include "ctype.h"
 #include "draw_util.h"
+#include "VrLibreHaptics.h"
 
 int CHudTextMessage::Init(void)
 {
@@ -187,7 +188,19 @@ int CHudTextMessage::MsgFunc_TextMsg( const char *pszName, int iSize, void *pbuf
 	int clientIdx = -1;
 
 	static char szBuf[6][MAX_TEXTMSG_STRING];
-	char *msg_text = LookupString( reader.ReadString(), &msg_dest );
+	char *raw_msg = reader.ReadString();
+	if ( raw_msg )
+	{
+		if ( strcmp( raw_msg, "#Bomb_Defused" ) == 0 )
+		{
+			LH_CSVR_OnC4Event( LH_CSVR_C4_DEFUSE, NULL );
+		}
+		else if ( strcmp( raw_msg, "#Bomb_Planted" ) == 0 )
+		{
+			LH_CSVR_OnC4Event( LH_CSVR_C4_PLANT, NULL );
+		}
+	}
+	char *msg_text = LookupString( raw_msg, &msg_dest );
 	msg_text = strncpy( szBuf[0], msg_text, MAX_TEXTMSG_STRING );
 	szBuf[0][MAX_TEXTMSG_STRING - 1] = 0;
 

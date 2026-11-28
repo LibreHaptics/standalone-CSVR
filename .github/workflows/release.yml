@@ -1,0 +1,34 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.7.1)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish GitHub Release (false = test artifact only)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: LibreHaptics/.github/.github/workflows/reusable-android-mod-release.yml@main
+    with:
+      build_script: "./build_csvr_lh.sh"
+      apk_glob: "CSVR-*-arm64.apk"
+      release_asset_prefix: "CSVR"
+      compile_sdk: "34"
+      ndk_version: "25.1.8937393"
+      submodules: "recursive"
+      pre_build_cmd: 'yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" >/dev/null || "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"'
+      tag: ${{ inputs.tag }}
+      publish_release: ${{ inputs.publish_release }}
+    secrets: inherit

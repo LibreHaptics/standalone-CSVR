@@ -58,6 +58,7 @@ void EV_FireM4A1( event_args_t *args )
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_M4A1, args->bparam1 != 0, LH_CSVR_ELITES_AUTO );
 		if( args->bparam1 )
 		{
 			sequence = Com_RandomLong( M4A1_SHOOT1, M4A1_SHOOT3 );

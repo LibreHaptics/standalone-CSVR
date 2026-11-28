@@ -36,6 +36,9 @@ version.
 #include "com_model.h"
 #include "draw_util.h"
 #include <string.h>
+#include "VrLibreHaptics.h"
+
+static bool g_lh_scenario_is_bomb = false;
 
 int CHudScenario::Init( )
 {
@@ -54,6 +57,7 @@ int CHudScenario::VidInit( )
 void CHudScenario::Reset()
 {
 	m_sprite.spr = 0;
+	g_lh_scenario_is_bomb = false;
 }
 
 int CHudScenario::Draw(float flTime)
@@ -72,6 +76,15 @@ int CHudScenario::Draw(float flTime)
 	{
 		m_iAlpha = m_iFlashAlpha;
 		m_fNextFlash = flTime + m_fFlashRate;
+		if( g_lh_scenario_is_bomb )
+		{
+			const float bombPos[3] = {
+				g_PlayerExtraInfo[33].origin.x,
+				g_PlayerExtraInfo[33].origin.y,
+				g_PlayerExtraInfo[33].origin.z
+			};
+			LH_CSVR_OnC4Event( LH_CSVR_C4_BEEP, bombPos );
+		}
 	}
 
 	if ( m_iAlpha > MIN_ALPHA ) m_iAlpha -= 20;
@@ -95,6 +108,7 @@ int CHudScenario::MsgFunc_Scenario(const char *pszName, int iSize, void *buf)
 	if( !active )
 	{
 		m_iFlags = 0;
+		g_lh_scenario_is_bomb = false;
 		return 1;
 	}
 
@@ -102,6 +116,7 @@ int CHudScenario::MsgFunc_Scenario(const char *pszName, int iSize, void *buf)
 
 	const char *spriteName = reader.ReadString();
 	m_sprite.SetSpriteByName( spriteName );
+	g_lh_scenario_is_bomb = (spriteName && (strstr( spriteName, "bomb" ) != NULL || strstr( spriteName, "c4" ) != NULL));
 
 	m_iFlashAlpha = reader.ReadByte();
 	m_fFlashRate = reader.ReadShort() * 0.01;

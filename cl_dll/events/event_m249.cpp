@@ -53,6 +53,7 @@ void EV_FireM249(event_args_s *args)
 	if ( EV_IsLocal( args->entindex ) )
 	{
 		++g_iShotsFired;
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_M249, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(M249_SHOOT1, M249_SHOOT2), 2);
 		EV_MuzzleFlash();
 		if( !gHUD.cl_righthand->value )

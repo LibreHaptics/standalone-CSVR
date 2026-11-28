@@ -42,6 +42,7 @@
 #include "pm_defs.h"
 #include "ev_hldm.h"
 #include "com_weapons.h"
+#include "VrLibreHaptics.h"
 
 #ifndef PITCH
 // MOVEMENT INFO

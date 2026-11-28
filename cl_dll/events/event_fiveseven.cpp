@@ -54,6 +54,7 @@ void EV_Fire57(event_args_t *args)
 	{
 		++g_iShotsFired;
 		EV_MuzzleFlash();
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_FIVESEVEN, false, LH_CSVR_ELITES_AUTO );
 		if( !args->bparam1 )
 		{
 			gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(FIVESEVEN_SHOOT1, FIVESEVEN_SHOOT2), 2);

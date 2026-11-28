@@ -17,6 +17,9 @@
 #include "cbase.h"
 #include "player.h"
 #include "weapons.h"
+#ifdef CLIENT_DLL
+#include "VrLibreHaptics.h"
+#endif
 
 LINK_ENTITY_TO_CLASS(weapon_hegrenade, CHEGrenade)
 
@@ -214,6 +217,10 @@ void CHEGrenade::WeaponIdle(void)
 		Vector vecThrow = gpGlobals->v_forward * flVel + m_pPlayer->pev->velocity;
 
 		CGrenade::ShootTimed2(m_pPlayer->pev, vecSrc, vecThrow, 1.5, m_pPlayer->m_iTeam, m_usCreateExplosion);
+
+#ifdef CLIENT_DLL
+		LH_CSVR_OnGrenadeThrow();
+#endif
 
 		SendWeaponAnim(HEGRENADE_THROW, UseDecrement() != FALSE);
 		SetPlayerShieldAnim();

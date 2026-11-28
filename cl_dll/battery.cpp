@@ -22,6 +22,7 @@
 #include "parsemsg.h"
 #include "cl_util.h"
 #include "draw_util.h"
+#include "VrLibreHaptics.h"
 
 int CHudBattery::Init( void )
 {
@@ -65,6 +66,8 @@ int CHudBattery:: MsgFunc_Battery(const char *pszName, int iSize, void *pbuf )
 		if( m_iBat < 0 )
 			m_enArmorType = Vest;
 	}
+
+	LH_CSVR_OnBatteryChanged( m_iBat, m_enArmorType == VestHelm );
 
 	return 1;
 }
@@ -134,6 +137,7 @@ int CHudBattery::MsgFunc_ArmorType(const char *pszName,  int iSize, void *pbuf )
 	BufferReader reader( pszName, pbuf, iSize );
 
 	m_enArmorType = (armortype_t)reader.ReadByte();
+	LH_CSVR_OnBatteryChanged( m_iBat, m_enArmorType == VestHelm );
 
 	return 1;
 }

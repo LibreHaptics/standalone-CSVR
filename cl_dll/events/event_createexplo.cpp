@@ -30,5 +30,10 @@
 // TODO: Implement. Used in CS:CZDS
 void EV_CreateExplo(event_args_s *args)
 {
+	if( args )
+	{
+		float radiusScale = (args->fparam1 > 0.1f) ? (args->fparam1 / 25.0f) : 1.0f;
+		LH_CSVR_OnExplosionEvent( args->origin, radiusScale );
+	}
 	gEngfuncs.Con_DPrintf("^3EXPUROSION !!!111");
 }

@@ -30,6 +30,7 @@
 #include "render_api.h"
 #include "mobility_int.h"
 #include "vgui_parser.h"
+#include "VrLibreHaptics.h"
 
 cl_enginefunc_t		gEngfuncs  = { };
 render_api_t		gRenderAPI = { };
@@ -73,6 +74,7 @@ HUD_Shutdown
 */
 void DLLEXPORT HUD_Shutdown( void )
 {
+	LH_CSVR_Shutdown();
 	gHUD.Shutdown();
 	Input_Shutdown();
 	Localize_Free();
@@ -207,6 +209,7 @@ void DLLEXPORT HUD_Init( void )
 {
 	InitInput();
 	gHUD.Init();
+	LH_CSVR_Init();
 	//Scheme_Init();
 }
 
@@ -223,6 +226,7 @@ redraw the HUD.
 int DLLEXPORT HUD_Redraw( float time, int intermission )
 {
 	gHUD.Redraw( time, intermission );
+	LH_CSVR_OnFrame();
 
 	return 1;
 }
@@ -259,6 +263,7 @@ Called at start and end of demos to restore to "non"HUD state.
 void DLLEXPORT HUD_Reset( void )
 {
 	gHUD.VidInit();
+	LH_CSVR_ResetState();
 }
 
 /*

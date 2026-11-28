@@ -50,6 +50,7 @@ void EV_FireP90(event_args_s *args)
 	if ( EV_IsLocal( args->entindex ) )
 	{
 		++g_iShotsFired;
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_P90, false, LH_CSVR_ELITES_AUTO );
 		gEngfuncs.pEventAPI->EV_WeaponAnimation(Com_RandomLong(P90_SHOOT1, P90_SHOOT3), 2);
 		EV_MuzzleFlash();
 		if( !gHUD.cl_righthand->value )

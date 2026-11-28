@@ -57,6 +57,7 @@ void EV_FireUSP( event_args_t *args )
 	if ( EV_IsLocal( idx ) )
 	{
 		++g_iShotsFired;
+		LH_CSVR_OnWeaponFire( LH_CSVR_WEAP_USP, args->bparam2 != 0, LH_CSVR_ELITES_AUTO );
 		int seq;
 		if( g_bHoldingShield )
 		{

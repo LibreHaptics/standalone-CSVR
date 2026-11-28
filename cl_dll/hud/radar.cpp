@@ -33,6 +33,7 @@ version.
 #include "draw_util.h"
 #include "triangleapi.h"
 #include "vgui_parser.h"
+#include "VrLibreHaptics.h"
 #ifndef M_PI
 #define M_PI		3.14159265358979323846	// matches value in gcc v2 math.h
 #endif
@@ -519,6 +520,12 @@ int CHudRadar::MsgFunc_BombDrop(const char *pszName, int iSize, void *pbuf)
 	{
 		gHUD.m_SpectatorGui.m_bBombPlanted = 0;
 		gHUD.m_Timer.m_iFlags = 0;
+		const float bombPos[3] = {
+			g_PlayerExtraInfo[33].origin.x,
+			g_PlayerExtraInfo[33].origin.y,
+			g_PlayerExtraInfo[33].origin.z
+		};
+		LH_CSVR_OnC4Event( LH_CSVR_C4_PLANT, bombPos );
 	}
 	return 1;
 }

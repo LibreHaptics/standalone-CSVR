@@ -17,6 +17,9 @@
 #include "cbase.h"
 #include "player.h"
 #include "weapons.h"
+#ifdef CLIENT_DLL
+#include "VrLibreHaptics.h"
+#endif
 
 #define KNIFE_BODYHIT_VOLUME 128
 #define KNIFE_WALLHIT_VOLUME 512
@@ -281,6 +284,15 @@ int CKnife::Swing(int fFirst)
 	vecSrc = m_pPlayer->GetGunPosition();
 	vecEnd = vecSrc + gpGlobals->v_forward * 48.0f;
 
+#ifdef CLIENT_DLL
+	if (fFirst)
+	{
+		const float src[3] = { vecSrc.x, vecSrc.y, vecSrc.z };
+		const float dst[3] = { vecEnd.x, vecEnd.y, vecEnd.z };
+		LH_CSVR_OnKnifeAttack(false, src, dst);
+	}
+#endif
+
 	UTIL_TraceLine(vecSrc, vecEnd, dont_ignore_monsters, m_pPlayer->edict(), &tr);
 
 	if (tr.flFraction >= 1.0f)
@@ -460,6 +472,15 @@ int CKnife::Stab(int fFirst)
 
 	vecSrc = m_pPlayer->GetGunPosition();
 	vecEnd = vecSrc + gpGlobals->v_forward * 32.0f;
+
+#ifdef CLIENT_DLL
+	if (fFirst)
+	{
+		const float src[3] = { vecSrc.x, vecSrc.y, vecSrc.z };
+		const float dst[3] = { vecEnd.x, vecEnd.y, vecEnd.z };
+		LH_CSVR_OnKnifeAttack(true, src, dst);
+	}
+#endif
 
 	UTIL_TraceLine(vecSrc, vecEnd, dont_ignore_monsters, m_pPlayer->edict(), &tr);
 
