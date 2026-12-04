@@ -4,7 +4,7 @@
   "name": "CSVR (Counter-Strike 1.6 VR)",
   "version": "1.0.7.1",
   "author": "LibreHaptics / Team Beef",
-  "description": "Modified Counter-Strike 1.6 VR client (CSVR) with native LibreHaptics ABI v1.1 support in libclient.so (works offline with YAPB bots and on online CS 1.6 servers: 3D directional damage, Kevlar/Helmet & KevlarBreak, headshots, Flashbang head concussion, full 27-weapon CS 1.6 arsenal with Dual Elites L/R alternation and USP/M4A1 silencer profiles, 3D explosions, C4 plant/defuse/beep, dynamic heartbeat, and .lhfx overrides).",
+  "description": "Counter-Strike 1.6 VR with full-body haptics, playable offline with bots and online. Feel directional hits, armor breaks, headshots, flashbangs, recoil across the full arsenal, explosions, C4 planting/defusing, and low-health heartbeat.",
   "protocols": ["LH Native"],
   "categories": ["standalone"],
   "targets": {
@@ -38,7 +38,11 @@
         "removeLocalPack": true,
         "deleteTrackedFiles": true,
         "preservePaths": ["/sdcard/xash"]
-      }
+      },
+      "requiredGameDataPaths": [
+        "/sdcard/xash/valve",
+        "/sdcard/xash/cstrike"
+      ]
     }
   }
 }
