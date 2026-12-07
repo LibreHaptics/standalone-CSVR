@@ -13,7 +13,8 @@ Because the entire native bridge runs cleanly inside **`libclient.so`** (with ze
 - **Non-Blocking POSIX UDP (`O_NONBLOCK` / `MSG_DONTWAIT`):** Missing or restarting LibreHaptics Player Lite never stalls VR frame pacing or spams console errors.
 - **Pure GoldSrc -> TCS Unit Cylinder Projection:** Right-handed GoldSrc 3D world vectors (`+Z` up, `yaw = 0°` -> `+X` forward, `+Y` left) are projected relative to live HMD/torso yaw onto the normalized unit torso cylinder `(ux, y, uz)` without Z flattening or lateral packet duplication.
 - **Explicit EMS Modality Control (`ABI v1.1`):** Sharp ballistic hits, headshots, knife hits, and firearm recoil kicks explicitly set `LH_FLAG_PREFER_EMS`; explosions, Kevlar shatters, Flashbang concussion/ringing, falls, death, knife air swings, grenade throws, C4 cues, heartbeat, pickups, reloads, and UI cues explicitly set `LH_FLAG_SUPPRESS_EMS`.
-- **Full CS 1.6 Arsenal & Dual-Hand Fidelity:** All 27 Counter-Strike 1.6 weapons tuned individually, including **Dual Elites** alternating Left/Right hand per shot, **USP / USPSilenced** & **M4A1 / M4A1Silenced** silencer profiles, **Glock-18** single vs burst, **AWP** wide-wrap shoulder punch (`spread = 1.08`), and two-handed stabilisation (`vr_hand_active`).
+- **Full CS 1.6 Arsenal, ERM Vest Tuning & Dual-Hand Fidelity:** All 27 Counter-Strike 1.6 weapons tuned individually with ERM-ready torso decay (`>= 92 ms`) and weapon-class spatial spread progression (`Pistols < SMGs < Rifles < Shotguns & Snipers`, including **AWP** wide-wrap `spread = 1.22`, **Dual Elites** alternating Left/Right hand per shot, **USP / USPSilenced** & **M4A1 / M4A1Silenced**, **Glock-18** single vs burst, and two-handed stabilisation `vr_hand_active`). **DamageBullet** (`115 ms`), **KevlarBreak**, and equipment cues are tuned for clear ERM spin-up, while **DamageHeadshot** and **Flashbang** include an upper-chest/collarbone `LH_ZONE_TORSO` layer for vest-only setups.
+- **Automatic Per-Game Pack Switching & Game Data Check:** `XashActivity.bindLibreHapticsService()` passes `game_id="standalone-CSVR"` and `package_name` to `:loom_service` (enabling automatic `packs/standalone-CSVR` activation and instant cleanup on exit), while `librehaptics-mod.json` declares `requiredGameDataPaths` (`/sdcard/xash/valve`, `/sdcard/xash/cstrike`) so Player Lite warns if retail CS 1.6 data is missing.
 - **Backwards Compatibility Preserved:** Upstream `HapticsAPI` / `haptic_service.aar` remains intact.
 
 ---
@@ -81,7 +82,7 @@ Every outgoing parametric `LH_EventPacket` stamps a deterministic 32-bit **FNV-1
 ## Building & Running Tests
 
 ```bash
-./build_csvr_lh.sh          # runs C++17 unit + UDP loopback tests & builds signed Release APK
+./build_csvr_lh.sh          # runs 486 C++17 unit + UDP loopback tests & builds signed Release APK
 ./build_csvr_lh.sh Debug    # builds Debug APK
 ```
 

@@ -210,17 +210,20 @@ static void test_damage_kevlar_headshot_death(UdpCapture &cap) {
         CHECK((dg2[0].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(dg2[0].flags), "KevlarBreak suppresses EMS");
     }
 
-    /* 3. Headshot */
+    /* 3. Headshot (Head + Upper-Chest collarbone batch for vest-only players) */
     cap.drain();
     const float head_src[3] = { 80.0f, 0.0f, 35.0f };
     CHECK(LH_CSVR_ProcessDamage(10, 40, (1u << 1), head_src, origin, 17.0f, 0.0f, 80, 100, true, false), "Headshot sent");
     pkts = cap.recv_one_datagram();
-    CHECK(pkts.size() == 1, "Headshot emits 1 packet");
-    if (pkts.size() == 1) {
-        CHECK(pkts[0].zone_hint == LH_ZONE_HEAD, "Headshot zone LH_ZONE_HEAD");
-        CHECK((pkts[0].flags & LH_FLAG_HEADSHOT) != 0, "Headshot flag set");
-        CHECK((pkts[0].flags & LH_FLAG_PREFER_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "Headshot prefers EMS");
+    CHECK(pkts.size() == 2, "Headshot emits Head + Torso collar batch");
+    if (pkts.size() == 2) {
+        CHECK(pkts[0].zone_hint == LH_ZONE_HEAD, "Headshot[0] zone LH_ZONE_HEAD");
+        CHECK((pkts[0].flags & LH_FLAG_HEADSHOT) != 0, "Headshot[0] flag set");
+        CHECK((pkts[0].flags & LH_FLAG_PREFER_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "Headshot[0] prefers EMS");
+        CHECK(pkts[1].zone_hint == LH_ZONE_TORSO, "Headshot[1] collar punch on LH_ZONE_TORSO");
+        CHECK((pkts[1].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(pkts[1].flags), "Headshot[1] suppresses EMS");
         CHECK(pkts[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageHeadshot"), "Tag DamageHeadshot");
+        CHECK(pkts[0].payload.synth.effect_hash == pkts[1].payload.synth.effect_hash, "Headshot batch shares hash");
     }
 
     /* 4. Knife damage */
@@ -289,15 +292,18 @@ static void test_flashbang(UdpCapture &cap) {
     /* Disabled cvar must NOT trigger Flashbang */
     CHECK(!LH_CSVR_ProcessFlashbang(255, 255, 255, 255, 3.0f, 2.0f, false), "Flashbang disabled respected");
 
-    /* Full white flashbang -> LH_ZONE_HEAD + HEADSHOT | SUPPRESS_EMS */
+    /* Full white flashbang -> 2x LH_ZONE_HEAD + 1x LH_ZONE_TORSO upper chest wave */
     CHECK(LH_CSVR_ProcessFlashbang(255, 255, 255, 255, 3.5f, 2.0f, true), "White flashbang emitted");
     auto pkts = cap.recv_one_datagram();
-    CHECK(pkts.size() == 2, "Flashbang batch has 2 packets");
-    if (pkts.size() == 2) {
+    CHECK(pkts.size() == 3, "Flashbang batch has 3 packets (2 Head + 1 Torso wave)");
+    if (pkts.size() == 3) {
+        for (size_t i = 0; i < 2; i++) {
+            CHECK(pkts[i].zone_hint == LH_ZONE_HEAD, "Flashbang[0..1] on LH_ZONE_HEAD");
+            CHECK_NEAR(pkts[i].entry_pos[1], 1.35f, 0.01f, "Flashbang Head Y=+1.35");
+            CHECK((pkts[i].flags & LH_FLAG_HEADSHOT) != 0, "Flashbang Head sets LH_FLAG_HEADSHOT");
+        }
+        CHECK(pkts[2].zone_hint == LH_ZONE_TORSO, "Flashbang[2] upper-chest shockwave on LH_ZONE_TORSO");
         for (const auto &p : pkts) {
-            CHECK(p.zone_hint == LH_ZONE_HEAD, "Flashbang on LH_ZONE_HEAD");
-            CHECK_NEAR(p.entry_pos[1], 1.35f, 0.01f, "Flashbang Head Y=+1.35");
-            CHECK((p.flags & LH_FLAG_HEADSHOT) != 0, "Flashbang sets LH_FLAG_HEADSHOT");
             CHECK((p.flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(p.flags), "Flashbang sets SUPPRESS_EMS");
             CHECK(p.payload.synth.effect_hash == lh_fnv1a_hash("Flashbang"), "Flashbang hash matches");
         }
@@ -353,18 +359,32 @@ static void test_weapons_arsenal(UdpCapture &cap) {
         CHECK(m4_sil[0].payload.synth.energy < m4_loud[0].payload.synth.energy, "M4A1Silenced quieter than M4A1");
         CHECK((m4_loud[0].flags & LH_FLAG_PREFER_EMS) != 0, "Dominant arm prefers EMS");
         CHECK((m4_loud[1].flags & LH_FLAG_SUPPRESS_EMS) != 0, "Shoulder stock suppresses EMS");
-        CHECK(m4_loud[1].payload.synth.decay_ms >= 58.0f, "Shoulder torso_decay >= 58 ms");
+        CHECK(m4_loud[1].payload.synth.decay_ms >= 92.0f, "Shoulder torso_decay >= 92 ms (ERM spin-up)");
     }
 
-    /* 4. AWP monster recoil with wide shoulder spread = 1.08 */
+    /* 4. AWP monster recoil with wide shoulder spread = 1.22 */
     CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_AWP, false, true, false, LH_CSVR_ELITES_AUTO), "AWP shot");
     auto awp = cap.recv_one_datagram();
     CHECK(awp.size() == 3, "AWP 2H emits 3-packet batch");
     if (awp.size() == 3) {
         CHECK(awp[0].payload.synth.effect_hash == lh_fnv1a_hash("AWP"), "AWP hash");
         CHECK(awp[1].zone_hint == LH_ZONE_TORSO, "AWP packet[1] is shoulder torso");
-        CHECK_NEAR(awp[1].spread_radius, 1.08f, 0.01f, "AWP shoulder spread == 1.08 (wraps chest & back)");
-        CHECK(awp[1].payload.synth.decay_ms >= 58.0f, "AWP shoulder decay >= 58 ms");
+        CHECK_NEAR(awp[1].spread_radius, 1.22f, 0.01f, "AWP shoulder spread == 1.22 (wraps chest & back)");
+        CHECK(awp[1].payload.synth.decay_ms >= 92.0f, "AWP shoulder decay >= 92 ms");
+    }
+
+    /* 4b. Weapon-class spatial spread differentiation on vest (Glock < MP5 < AK47 < AWP) */
+    CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_GLOCK18, false, false, false, LH_CSVR_ELITES_AUTO), "Glock shot");
+    auto glock = cap.recv_one_datagram();
+    CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_MP5N, false, true, false, LH_CSVR_ELITES_AUTO), "MP5 shot");
+    auto mp5 = cap.recv_one_datagram();
+    CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_AK47, false, true, false, LH_CSVR_ELITES_AUTO), "AK47 shot");
+    auto ak47 = cap.recv_one_datagram();
+    if (glock.size() >= 2 && mp5.size() >= 2 && ak47.size() >= 2 && awp.size() >= 2) {
+        CHECK(glock[1].spread_radius < mp5[1].spread_radius &&
+              mp5[1].spread_radius < ak47[1].spread_radius &&
+              ak47[1].spread_radius < awp[1].spread_radius,
+              "Vest shoulder spread scales cleanly by weapon class: Glock < MP5 < AK47 < AWP");
     }
 
     /* 5. Separated unique tags for KnifeSwing vs KnifeSlash vs KnifeStab vs GrenadeThrow */

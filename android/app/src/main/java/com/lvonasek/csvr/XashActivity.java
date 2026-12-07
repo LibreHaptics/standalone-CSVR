@@ -61,6 +61,8 @@ public class XashActivity extends SDLActivity {
         try {
             Intent intent = new Intent(LH_BIND_ACTION);
             intent.setComponent(new ComponentName(LH_PLAYER_PACKAGE, LH_LOOM_SERVICE));
+            intent.putExtra("game_id", "standalone-CSVR");
+            intent.putExtra("package_name", getPackageName());
             mLoomServiceBound = bindService(
                     intent,
                     mLoomServiceConnection,
