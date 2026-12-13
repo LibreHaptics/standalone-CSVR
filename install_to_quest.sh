@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION_NAME="1.0.7.1"
+VERSION_NAME="1.0.7.2"
 APK_STAGED="${ROOT_DIR}/CSVR-${VERSION_NAME}-arm64.apk"
 APK_RELEASE="${ROOT_DIR}/android/app/build/outputs/apk/release/app-release.apk"
 APK_DEBUG="${ROOT_DIR}/android/app/build/outputs/apk/debug/app-debug.apk"

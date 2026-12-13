@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "standalone-CSVR",
   "name": "CSVR (Counter-Strike 1.6 VR)",
-  "version": "1.0.7.1",
+  "version": "1.0.7.2",
   "author": "LibreHaptics / Team Beef",
   "description": "Counter-Strike 1.6 VR with full-body haptics, playable offline with bots and online. Feel directional hits, armor breaks, headshots, flashbangs, recoil across the full arsenal, explosions, C4 planting/defusing, and low-health heartbeat.",
   "protocols": ["LH Native"],
@@ -25,7 +25,7 @@
         "steps": [
           {
             "kind": "apk",
-            "fileName": "CSVR-1.0.7.1-arm64.apk",
+            "fileName": "CSVR-1.0.7.2-arm64.apk",
             "assetPattern": "CSVR-*-arm64.apk",
             "downloadUrl": "",
             "sha256": "",
