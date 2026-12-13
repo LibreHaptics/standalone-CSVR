@@ -94,6 +94,7 @@ typedef struct {
     bool     elites_next_left;
 
     uint64_t last_damage_ms;
+    uint64_t last_explosion_damage_ms;
     uint64_t last_fall_damage_ms;
     uint64_t last_kevlar_break_ms;
     uint64_t last_flashbang_ms;
@@ -116,6 +117,11 @@ typedef struct {
     uint64_t last_step_ms;
     uint64_t last_knife_ms;
 
+    /* Global Anti-Tetanus EMS continuous burst tracking (tracks post-decay silence across both arms) */
+    uint64_t ems_burst_start_ms;
+    uint64_t ems_active_until_ms;
+    uint64_t ems_cooldown_until_ms;
+
     /* Dynamic low-HP heartbeat (lub-dub) */
     uint64_t last_heartbeat_ms;
     uint64_t next_heartbeat_dub_ms;
@@ -126,6 +132,14 @@ typedef struct {
 } LH_CSVR_RuntimeState;
 
 static LH_CSVR_RuntimeState g_lh = {};
+
+#ifdef LH_STANDALONE_TEST
+static uint64_t g_lh_test_now_ms = 0ULL;
+
+void LH_CSVR_SetTestNowMs(uint64_t now_ms) {
+    g_lh_test_now_ms = now_ms;
+}
+#endif
 
 #ifndef LH_STANDALONE_TEST
 static cvar_t *g_lh_enable    = NULL;
@@ -155,6 +169,11 @@ static inline bool lh_vec3_finite(const float v[3]) {
 }
 
 static uint64_t lh_now_ms(void) {
+#ifdef LH_STANDALONE_TEST
+    if (g_lh_test_now_ms > 0ULL) {
+        return g_lh_test_now_ms;
+    }
+#endif
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
@@ -236,6 +255,7 @@ static bool lh_emit_one(const char *tag, const LH_EventPacket *pkt) {
     if (!pkt) return false;
     LH_EventPacket stamped = *pkt;
     if (stamped.payload_type == (uint8_t)LH_PAYLOAD_PARAMETRIC &&
+        (stamped.flags & (uint16_t)LH_FLAG_PENETRATION) == 0u &&
         stamped.payload.synth.effect_hash == 0u &&
         tag && tag[0]) {
         stamped.payload.synth.effect_hash = lh_fnv1a_hash(tag);
@@ -263,6 +283,7 @@ static bool lh_emit_batch(const char *tag, const LH_EventPacket *pkts, size_t co
         for (size_t i = 0; i < chunk; ++i) {
             stamped[i] = pkts[offset + i];
             if (stamped[i].payload_type == (uint8_t)LH_PAYLOAD_PARAMETRIC &&
+                (stamped[i].flags & (uint16_t)LH_FLAG_PENETRATION) == 0u &&
                 stamped[i].payload.synth.effect_hash == 0u) {
                 stamped[i].payload.synth.effect_hash = tag_hash;
             }
@@ -491,18 +512,19 @@ bool LH_CSVR_ProcessDamage(
     }
 
     const char *tag = "DamageBullet";
-    float    energy     = lh_clampf((float)total_dmg / 22.0f, 0.55f, 1.45f);
+    float    energy     = lh_clampf(0.32f + (float)total_dmg * 0.015f, 0.36f, 1.35f);
     float    sharpness  = 0.96f;
     float    base_freq  = 190.0f;
     float    glide      = -112.0f;
     float    decay_ms   = 115.0f;
-    float    spread     = lh_clampf(0.32f + (float)total_dmg * 0.005f, 0.34f, 0.52f);
-    uint8_t  wave       = (uint8_t)LH_WAVE_SINE;
+    float    spread     = lh_clampf(0.30f + (float)total_dmg * 0.005f, 0.32f, 0.54f);
+    uint8_t  wave       = (uint8_t)LH_WAVE_IMPULSE;
     uint16_t flags      = (uint16_t)LH_FLAG_ACTIVE_BRAKING;
-    bool     prefer_ems = true;
+    bool     prefer_ems = false;
     bool     emit_fall_waist = false;
     bool     emit_headshot_collar = false;
     bool     kevlar_modulatable = false;
+    bool     is_bullet_hit = false;
 
     if (is_fall) {
         g_lh.last_fall_damage_ms = now;
@@ -512,7 +534,7 @@ bool LH_CSVR_ProcessDamage(
         hit.z = 0.0f;
         hit.zone_hint = (uint8_t)LH_ZONE_FEET;
         hit.is_headshot = false;
-        energy    = lh_clampf((float)total_dmg / 24.0f, 0.52f, 1.35f);
+        energy    = lh_clampf(0.38f + (float)total_dmg / 32.0f, 0.38f, 1.30f);
         sharpness = 0.55f;
         base_freq = 44.0f;
         glide     = -14.0f;
@@ -522,8 +544,9 @@ bool LH_CSVR_ProcessDamage(
         prefer_ems = false;
         emit_fall_waist = true;
     } else if (is_explosion) {
+        g_lh.last_explosion_damage_ms = now;
         tag = "DamageExplosion";
-        energy    = lh_clampf((float)total_dmg / 20.0f, 0.72f, 1.50f);
+        energy    = lh_clampf(0.75f + (float)total_dmg / 60.0f, 0.75f, 1.35f);
         sharpness = 0.38f;
         base_freq = 28.0f;
         glide     = -10.0f;
@@ -535,7 +558,10 @@ bool LH_CSVR_ProcessDamage(
     } else if (hit.is_headshot) {
         tag = "DamageHeadshot";
         flags    |= (uint16_t)LH_FLAG_HEADSHOT;
-        energy    = lh_clampf((float)total_dmg / 20.0f, 0.72f, 1.50f);
+        if (total_dmg >= 65) {
+            flags |= (uint16_t)LH_FLAG_BYPASS_LIMITER;
+        }
+        energy    = lh_clampf(0.55f + (float)total_dmg * 0.014f, 0.55f, 1.35f);
         sharpness = 0.98f;
         /* Helmet "dink" is brighter & metallic; unarmored headshot is sharper/deeper */
         base_freq = has_helmet ? 280.0f : 235.0f;
@@ -543,30 +569,36 @@ bool LH_CSVR_ProcessDamage(
         decay_ms  = has_helmet ? 125.0f : 110.0f;
         spread    = 0.28f;
         wave      = (uint8_t)LH_WAVE_TRIANGLE;
-        prefer_ems = true;
+        prefer_ems = false;
         emit_headshot_collar = true;
     } else if (is_knife) {
         tag = "DamageKnife";
-        energy    = lh_clampf((float)total_dmg / 22.0f, 0.62f, 1.45f);
+        energy    = lh_clampf(0.40f + (float)total_dmg * 0.015f, 0.40f, 1.25f);
+        if (total_dmg >= 65) {
+            flags |= (uint16_t)LH_FLAG_BYPASS_LIMITER;
+        }
         sharpness = 0.94f;
         base_freq = 225.0f;
         glide     = -75.0f;
         decay_ms  = 120.0f;
         spread    = 0.36f;
         wave      = (uint8_t)LH_WAVE_TRIANGLE;
-        prefer_ems = true;
+        prefer_ems = false;
         kevlar_modulatable = true;
     } else {
+        is_bullet_hit = true;
         tag = "DamageBullet";
-        energy    = lh_clampf((float)total_dmg / 22.0f, 0.55f, 1.45f);
+        energy    = lh_clampf(0.32f + (float)total_dmg * 0.015f, 0.36f, 1.35f);
+        if (total_dmg >= 65) {
+            flags |= (uint16_t)LH_FLAG_BYPASS_LIMITER;
+        }
         sharpness = 0.96f;
         base_freq = 190.0f;
         glide     = -112.0f;
         decay_ms  = 115.0f;
-        spread    = lh_clampf(0.32f + (float)total_dmg * 0.005f, 0.34f, 0.52f);
-        wave      = (uint8_t)LH_WAVE_SINE;
-        flags    |= (uint16_t)LH_FLAG_PENETRATION;
-        prefer_ems = true;
+        spread    = lh_clampf(0.30f + (float)total_dmg * 0.005f, 0.32f, 0.54f);
+        wave      = (uint8_t)LH_WAVE_IMPULSE;
+        prefer_ems = false;
         kevlar_modulatable = true;
     }
 
@@ -592,19 +624,38 @@ bool LH_CSVR_ProcessDamage(
     LH_EventPacket batch[2];
     size_t count = 0;
 
-    batch[count++] = lh_make_packet(
-        (uint8_t)LH_BUS_CRITICAL_IMPACT,
-        hit.zone_hint,
-        flags,
-        hit.x, hit.y, hit.z,
-        spread,
-        energy,
-        sharpness,
-        base_freq,
-        glide,
-        decay_ms,
-        wave
-    );
+    bool emit_c2_penetration = (is_bullet_hit && has_vec_from && !kevlar_majority &&
+                                hit.zone_hint == (uint8_t)LH_ZONE_TORSO &&
+                                (total_dmg >= 65 || (total_dmg >= 45 && health_dmg >= 40)));
+    if (emit_c2_penetration) {
+        float depth = lh_clampf(0.55f + ((float)total_dmg - 45.0f) / 60.0f * 0.45f, 0.55f, 1.0f);
+        float exit_energy = lh_clampf(energy * 0.85f, 0.48f, 1.35f);
+        float c2_spread = lh_clampf(spread * 0.55f, 0.16f, 0.36f);
+        batch[count++] = lh_make_penetration_packet(
+            hit.x, hit.y, hit.z,
+            -hit.x, 0.0f, -hit.z,
+            depth,
+            exit_energy,
+            c2_spread,
+            LH_BUS_CRITICAL_IMPACT,
+            LH_ZONE_TORSO,
+            flags
+        );
+    } else {
+        batch[count++] = lh_make_packet(
+            (uint8_t)LH_BUS_CRITICAL_IMPACT,
+            hit.zone_hint,
+            flags,
+            hit.x, hit.y, hit.z,
+            spread,
+            energy,
+            sharpness,
+            base_freq,
+            glide,
+            decay_ms,
+            wave
+        );
+    }
 
     if (emit_fall_waist && count < 2) {
         batch[count++] = lh_make_packet(
@@ -732,6 +783,40 @@ bool LH_CSVR_ProcessFlashbang(
  * Weapon Recoil Helper (Dominant Arm + Shoulder Stock + Optional 2H Off-Hand)
  * ============================================================================ */
 
+static bool lh_eval_arm_ems(bool requested_prefer_ems, uint64_t now_ms, float arm_decay_ms) {
+    if (!requested_prefer_ems) {
+        return false;
+    }
+    uint64_t decay_u64 = (uint64_t)ceilf(lh_clampf(arm_decay_ms, 10.0f, 2000.0f));
+
+    if (g_lh.ems_cooldown_until_ms != 0ULL) {
+        if (now_ms >= g_lh.ems_burst_start_ms && now_ms < g_lh.ems_cooldown_until_ms) {
+            return false;
+        }
+        g_lh.ems_cooldown_until_ms = 0ULL;
+        g_lh.ems_burst_start_ms = now_ms;
+        g_lh.ems_active_until_ms = now_ms + decay_u64;
+        return true;
+    }
+    if (g_lh.ems_active_until_ms == 0ULL ||
+        now_ms < g_lh.ems_burst_start_ms ||
+        now_ms >= g_lh.ems_active_until_ms + 220ULL) {
+        g_lh.ems_burst_start_ms = now_ms;
+        g_lh.ems_active_until_ms = now_ms + decay_u64;
+        return true;
+    }
+    if ((now_ms - g_lh.ems_burst_start_ms) >= 1800ULL) {
+        /* Anti-Tetanus pacing: force >= 230 ms post-decay EMS silence during sustained full-auto fire */
+        g_lh.ems_cooldown_until_ms = g_lh.ems_active_until_ms + 230ULL;
+        return false;
+    }
+    uint64_t end_ms = now_ms + decay_u64;
+    if (end_ms > g_lh.ems_active_until_ms) {
+        g_lh.ems_active_until_ms = end_ms;
+    }
+    return true;
+}
+
 static bool lh_emit_weapon_recoil(
     const char *tag,
     bool        is_left_hand,
@@ -748,6 +833,7 @@ static bool lh_emit_weapon_recoil(
     float       shoulder_spread_override,
     bool        bypass_limiter_heavy
 ) {
+    uint64_t now = lh_now_ms();
     bool right_hand = !is_left_hand;
     float dom_arm_x  = right_hand ? LH_TCS_ARM_X : -LH_TCS_ARM_X;
     float off_arm_x  = right_hand ? -LH_TCS_ARM_X : LH_TCS_ARM_X;
@@ -756,9 +842,18 @@ static bool lh_emit_weapon_recoil(
     uint8_t dom_zone = right_hand ? (uint8_t)LH_ZONE_ARM_RIGHT : (uint8_t)LH_ZONE_ARM_LEFT;
     uint8_t off_zone = right_hand ? (uint8_t)LH_ZONE_ARM_LEFT  : (uint8_t)LH_ZONE_ARM_RIGHT;
 
+    bool shot_ems = lh_eval_arm_ems(prefer_ems, now, decay_ms);
+    bool dom_ems = shot_ems;
+    bool off_ems = (is_stabilised && offhand_ratio > 0.05f) ? shot_ems : false;
+
     uint16_t arm_flags = (uint16_t)(
         LH_FLAG_ACTIVE_BRAKING |
-        (prefer_ems ? LH_FLAG_PREFER_EMS : LH_FLAG_SUPPRESS_EMS) |
+        (dom_ems ? LH_FLAG_PREFER_EMS : LH_FLAG_SUPPRESS_EMS) |
+        (bypass_limiter_heavy ? LH_FLAG_BYPASS_LIMITER : 0)
+    );
+    uint16_t off_arm_flags = (uint16_t)(
+        LH_FLAG_ACTIVE_BRAKING |
+        (off_ems ? LH_FLAG_PREFER_EMS : LH_FLAG_SUPPRESS_EMS) |
         (bypass_limiter_heavy ? LH_FLAG_BYPASS_LIMITER : 0)
     );
     uint16_t shoulder_flags = (uint16_t)(
@@ -820,7 +915,7 @@ static bool lh_emit_weapon_recoil(
         batch[count++] = lh_make_packet(
             (uint8_t)LH_BUS_WEAPON_RECOIL,
             off_zone,
-            arm_flags,
+            off_arm_flags,
             off_arm_x, LH_TCS_ARM_Y, LH_TCS_ARM_Z,
             0.18f,
             energy * offhand_ratio,
@@ -853,14 +948,14 @@ bool LH_CSVR_ProcessWeaponFire(
                 /* 3-round burst mode: brisk, snappy punch */
                 return lh_emit_weapon_recoil(
                     "Glock18", is_left_hand, is_stabilised,
-                    0.68f, 0.92f, 168.0f, -60.0f, 52.0f,
-                    (uint8_t)LH_WAVE_SINE, 0.70f, 0.44f, true, 0.38f, false
+                    0.56f, 0.92f, 168.0f, -60.0f, 52.0f,
+                    (uint8_t)LH_WAVE_IMPULSE, 0.68f, 0.44f, true, 0.36f, false
                 );
             }
             return lh_emit_weapon_recoil(
                 "Glock18", is_left_hand, is_stabilised,
-                0.60f, 0.88f, 158.0f, -54.0f, 52.0f,
-                (uint8_t)LH_WAVE_SINE, 0.64f, 0.40f, true, 0.36f, false
+                0.50f, 0.88f, 158.0f, -54.0f, 52.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.62f, 0.40f, true, 0.34f, false
             );
 
         case LH_CSVR_WEAP_USP:
@@ -868,36 +963,36 @@ bool LH_CSVR_ProcessWeaponFire(
                 /* Silenced USP: shorter, quieter, crisper impulse */
                 return lh_emit_weapon_recoil(
                     "USPSilenced", is_left_hand, is_stabilised,
-                    0.46f, 0.76f, 198.0f, -68.0f, 40.0f,
-                    (uint8_t)LH_WAVE_SINE, 0.48f, 0.28f, true, 0.30f, false
+                    0.42f, 0.78f, 198.0f, -68.0f, 42.0f,
+                    (uint8_t)LH_WAVE_IMPULSE, 0.48f, 0.28f, true, 0.30f, false
                 );
             }
             return lh_emit_weapon_recoil(
                 "USP", is_left_hand, is_stabilised,
-                0.66f, 0.90f, 145.0f, -55.0f, 54.0f,
-                (uint8_t)LH_WAVE_SINE, 0.68f, 0.44f, true, 0.38f, false
+                0.56f, 0.90f, 145.0f, -55.0f, 54.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.66f, 0.44f, true, 0.34f, false
             );
 
         case LH_CSVR_WEAP_P228:
             return lh_emit_weapon_recoil(
                 "P228", is_left_hand, is_stabilised,
-                0.64f, 0.90f, 152.0f, -55.0f, 52.0f,
-                (uint8_t)LH_WAVE_SINE, 0.66f, 0.42f, true, 0.38f, false
+                0.54f, 0.90f, 152.0f, -55.0f, 52.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.64f, 0.42f, true, 0.34f, false
             );
 
         case LH_CSVR_WEAP_FIVESEVEN:
             return lh_emit_weapon_recoil(
                 "FiveSeven", is_left_hand, is_stabilised,
-                0.62f, 0.92f, 174.0f, -62.0f, 50.0f,
-                (uint8_t)LH_WAVE_SINE, 0.64f, 0.40f, true, 0.36f, false
+                0.52f, 0.92f, 174.0f, -62.0f, 50.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.62f, 0.40f, true, 0.34f, false
             );
 
         case LH_CSVR_WEAP_DEAGLE:
             /* .50 AE handcannon: heavy kick + strong shoulder recoil */
             return lh_emit_weapon_recoil(
                 "DesertEagle", is_left_hand, is_stabilised,
-                1.08f, 0.96f, 82.0f, -42.0f, 84.0f,
-                (uint8_t)LH_WAVE_SINE, 0.94f, 0.68f, true, 0.72f, false
+                0.98f, 0.96f, 82.0f, -42.0f, 84.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.92f, 0.68f, true, 0.52f, false
             );
 
         case LH_CSVR_WEAP_ELITES: {
@@ -915,86 +1010,86 @@ bool LH_CSVR_ProcessWeaponFire(
             }
             return lh_emit_weapon_recoil(
                 "DualElites", fire_left, false,
-                0.62f, 0.88f, 156.0f, -52.0f, 52.0f,
-                (uint8_t)LH_WAVE_SINE, 0.62f, 0.0f, true, 0.36f, false
+                0.54f, 0.88f, 156.0f, -52.0f, 52.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.62f, 0.0f, true, 0.34f, false
             );
         }
 
         /* ---------- Shotguns (2) ---------- */
         case LH_CSVR_WEAP_M3:
-            /* Heavy 12-gauge pump-action shotgun + wide wrap-around chest/back kick */
+            /* Heavy 12-gauge pump-action shotgun + wide chest/back kick */
             return lh_emit_weapon_recoil(
                 "M3Shotgun", is_left_hand, is_stabilised,
-                1.16f, 0.94f, 58.0f, -28.0f, 108.0f,
-                (uint8_t)LH_WAVE_SINE, 1.06f, 0.76f, true, 1.08f, true
+                1.12f, 0.94f, 58.0f, -28.0f, 108.0f,
+                (uint8_t)LH_WAVE_NOISE, 1.04f, 0.76f, true, 0.90f, true
             );
 
         case LH_CSVR_WEAP_XM1014:
             /* Fast semi-auto tactical shotgun */
             return lh_emit_weapon_recoil(
                 "XM1014", is_left_hand, is_stabilised,
-                0.98f, 0.92f, 68.0f, -30.0f, 92.0f,
-                (uint8_t)LH_WAVE_SINE, 0.96f, 0.70f, true, 1.02f, false
+                0.95f, 0.92f, 68.0f, -30.0f, 92.0f,
+                (uint8_t)LH_WAVE_NOISE, 0.94f, 0.70f, true, 0.86f, false
             );
 
         /* ---------- Submachine Guns (5) ---------- */
         case LH_CSVR_WEAP_MAC10:
             return lh_emit_weapon_recoil(
                 "MAC10", is_left_hand, is_stabilised,
-                0.58f, 0.84f, 162.0f, -48.0f, 52.0f,
-                (uint8_t)LH_WAVE_SINE, 0.68f, 0.42f, true, 0.54f, false
+                0.52f, 0.84f, 162.0f, -48.0f, 52.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.66f, 0.42f, true, 0.44f, false
             );
 
         case LH_CSVR_WEAP_TMP:
             /* Integrally suppressed TMP */
             return lh_emit_weapon_recoil(
                 "TMP", is_left_hand, is_stabilised,
-                0.44f, 0.74f, 205.0f, -60.0f, 44.0f,
-                (uint8_t)LH_WAVE_SINE, 0.48f, 0.28f, true, 0.46f, false
+                0.42f, 0.74f, 205.0f, -60.0f, 44.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.48f, 0.28f, true, 0.42f, false
             );
 
         case LH_CSVR_WEAP_MP5N:
             return lh_emit_weapon_recoil(
                 "MP5Navy", is_left_hand, is_stabilised,
-                0.68f, 0.86f, 138.0f, -45.0f, 56.0f,
-                (uint8_t)LH_WAVE_SINE, 0.80f, 0.56f, true, 0.58f, false
+                0.64f, 0.86f, 138.0f, -45.0f, 56.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.78f, 0.56f, true, 0.46f, false
             );
 
         case LH_CSVR_WEAP_UMP45:
             return lh_emit_weapon_recoil(
                 "UMP45", is_left_hand, is_stabilised,
-                0.78f, 0.88f, 114.0f, -42.0f, 62.0f,
-                (uint8_t)LH_WAVE_SINE, 0.86f, 0.60f, true, 0.65f, false
+                0.72f, 0.88f, 114.0f, -42.0f, 62.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.84f, 0.60f, true, 0.48f, false
             );
 
         case LH_CSVR_WEAP_P90:
             return lh_emit_weapon_recoil(
                 "P90", is_left_hand, is_stabilised,
-                0.62f, 0.88f, 158.0f, -50.0f, 52.0f,
-                (uint8_t)LH_WAVE_SINE, 0.76f, 0.52f, true, 0.56f, false
+                0.58f, 0.88f, 158.0f, -50.0f, 52.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.74f, 0.52f, true, 0.46f, false
             );
 
         /* ---------- Assault Rifles (6) ---------- */
         case LH_CSVR_WEAP_GALIL:
             return lh_emit_weapon_recoil(
                 "Galil", is_left_hand, is_stabilised,
-                0.82f, 0.90f, 112.0f, -46.0f, 66.0f,
-                (uint8_t)LH_WAVE_SINE, 0.88f, 0.64f, true, 0.76f, false
+                0.76f, 0.90f, 112.0f, -46.0f, 66.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.84f, 0.64f, true, 0.58f, false
             );
 
         case LH_CSVR_WEAP_FAMAS:
             return lh_emit_weapon_recoil(
                 "FAMAS", is_left_hand, is_stabilised,
-                0.78f, 0.90f, 122.0f, -48.0f, 62.0f,
-                (uint8_t)LH_WAVE_SINE, 0.84f, 0.60f, true, 0.74f, false
+                0.74f, 0.90f, 122.0f, -48.0f, 62.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.82f, 0.60f, true, 0.56f, false
             );
 
         case LH_CSVR_WEAP_AK47:
             /* Heavy 7.62mm Kalashnikov kick + strong chest/shoulder stock punch */
             return lh_emit_weapon_recoil(
                 "AK47", is_left_hand, is_stabilised,
-                1.00f, 0.94f, 88.0f, -42.0f, 76.0f,
-                (uint8_t)LH_WAVE_SINE, 0.98f, 0.74f, true, 0.88f, false
+                0.88f, 0.94f, 88.0f, -42.0f, 76.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.94f, 0.74f, true, 0.64f, false
             );
 
         case LH_CSVR_WEAP_M4A1:
@@ -1002,65 +1097,65 @@ bool LH_CSVR_ProcessWeaponFire(
                 /* Silenced M4A1: tighter, quieter, faster decay */
                 return lh_emit_weapon_recoil(
                     "M4A1Silenced", is_left_hand, is_stabilised,
-                    0.62f, 0.80f, 165.0f, -58.0f, 52.0f,
-                    (uint8_t)LH_WAVE_SINE, 0.66f, 0.44f, true, 0.58f, false
+                    0.58f, 0.80f, 165.0f, -58.0f, 52.0f,
+                    (uint8_t)LH_WAVE_IMPULSE, 0.64f, 0.44f, true, 0.52f, false
                 );
             }
             return lh_emit_weapon_recoil(
                 "M4A1", is_left_hand, is_stabilised,
-                0.84f, 0.92f, 118.0f, -50.0f, 66.0f,
-                (uint8_t)LH_WAVE_SINE, 0.90f, 0.66f, true, 0.78f, false
+                0.78f, 0.92f, 118.0f, -50.0f, 66.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.86f, 0.66f, true, 0.58f, false
             );
 
         case LH_CSVR_WEAP_SG552:
             return lh_emit_weapon_recoil(
                 "SG552", is_left_hand, is_stabilised,
-                0.88f, 0.92f, 106.0f, -46.0f, 68.0f,
-                (uint8_t)LH_WAVE_SINE, 0.92f, 0.66f, true, 0.80f, false
+                0.80f, 0.92f, 106.0f, -46.0f, 68.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.88f, 0.66f, true, 0.60f, false
             );
 
         case LH_CSVR_WEAP_AUG:
             return lh_emit_weapon_recoil(
                 "AUG", is_left_hand, is_stabilised,
-                0.86f, 0.92f, 110.0f, -48.0f, 66.0f,
-                (uint8_t)LH_WAVE_SINE, 0.92f, 0.66f, true, 0.80f, false
+                0.78f, 0.92f, 110.0f, -48.0f, 66.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.88f, 0.66f, true, 0.60f, false
             );
 
         /* ---------- Snipers & Heavy LMG (5) ---------- */
         case LH_CSVR_WEAP_SCOUT:
             return lh_emit_weapon_recoil(
                 "Scout", is_left_hand, is_stabilised,
-                1.04f, 0.94f, 74.0f, -36.0f, 92.0f,
-                (uint8_t)LH_WAVE_SINE, 0.96f, 0.72f, true, 1.02f, false
+                0.98f, 0.94f, 74.0f, -36.0f, 92.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.94f, 0.72f, true, 0.98f, false
             );
 
         case LH_CSVR_WEAP_AWP:
-            /* .338 Lapua Magnum monster: huge recoil + wide spread=1.22 wrapping chest & upper back */
+            /* .338 Lapua Magnum: heavy sniper kick + wide chest/back spread */
             return lh_emit_weapon_recoil(
                 "AWP", is_left_hand, is_stabilised,
-                1.40f, 0.98f, 40.0f, -18.0f, 145.0f,
-                (uint8_t)LH_WAVE_SINE, 1.18f, 0.90f, true, 1.22f, true
+                1.30f, 0.98f, 40.0f, -18.0f, 145.0f,
+                (uint8_t)LH_WAVE_NOISE, 1.14f, 0.90f, true, 1.05f, true
             );
 
         case LH_CSVR_WEAP_G3SG1:
             return lh_emit_weapon_recoil(
                 "G3SG1", is_left_hand, is_stabilised,
-                1.08f, 0.94f, 68.0f, -34.0f, 94.0f,
-                (uint8_t)LH_WAVE_SINE, 1.00f, 0.74f, true, 1.04f, false
+                1.02f, 0.94f, 68.0f, -34.0f, 94.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.98f, 0.74f, true, 1.02f, false
             );
 
         case LH_CSVR_WEAP_SG550:
             return lh_emit_weapon_recoil(
                 "SG550", is_left_hand, is_stabilised,
-                0.94f, 0.92f, 88.0f, -40.0f, 78.0f,
-                (uint8_t)LH_WAVE_SINE, 0.92f, 0.68f, true, 0.88f, false
+                0.90f, 0.92f, 88.0f, -40.0f, 78.0f,
+                (uint8_t)LH_WAVE_IMPULSE, 0.90f, 0.68f, true, 0.95f, false
             );
 
         case LH_CSVR_WEAP_M249:
             return lh_emit_weapon_recoil(
                 "M249", is_left_hand, is_stabilised,
-                0.96f, 0.90f, 86.0f, -36.0f, 68.0f,
-                (uint8_t)LH_WAVE_SINE, 0.98f, 0.76f, true, 0.90f, false
+                0.92f, 0.90f, 86.0f, -36.0f, 68.0f,
+                (uint8_t)LH_WAVE_NOISE, 0.94f, 0.76f, true, 0.82f, false
             );
 
         /* ---------- Melee & Throwables (strictly separated unique tags!) ---------- */
@@ -1115,7 +1210,9 @@ bool LH_CSVR_ProcessExplosion3D(
 
     uint64_t now = lh_now_ms();
     /* Deduplicate when player already felt direct DamageExplosion in the same blast */
-    if (now - g_lh.last_damage_ms < 180ULL) {
+    if (g_lh.last_explosion_damage_ms != 0ULL &&
+        now >= g_lh.last_explosion_damage_ms &&
+        (now - g_lh.last_explosion_damage_ms) < 180ULL) {
         return false;
     }
     if (now - g_lh.last_explosion_ms < 120ULL) {
@@ -1247,7 +1344,7 @@ bool LH_CSVR_ProcessC4(
         0.72f,
         240.0f,
         0.0f,
-        42.0f,
+        60.0f,
         (uint8_t)LH_WAVE_SINE
     );
     return lh_emit_one("C4Beep", &pkt);
@@ -1273,7 +1370,7 @@ bool LH_CSVR_ProcessFlashlight(bool is_on, bool is_left_hand) {
         0.90f,
         is_on ? 210.0f : 160.0f,
         is_on ? 35.0f : -35.0f,
-        28.0f,
+        38.0f,
         (uint8_t)LH_WAVE_IMPULSE
     );
     /* Canonical tag "Flashlight" -> 0xE7060113 */
@@ -1386,7 +1483,7 @@ bool LH_CSVR_ProcessWeaponSwitch(bool is_left_hand) {
         0.82f,
         185.0f,
         -30.0f,
-        32.0f,
+        40.0f,
         (uint8_t)LH_WAVE_IMPULSE
     );
     return lh_emit_one("WeaponSwitch", &pkt);
@@ -1414,7 +1511,7 @@ bool LH_CSVR_ProcessStabiliseLock(bool locked, bool is_left_hand) {
         0.86f,
         locked ? 195.0f : 140.0f,
         locked ? 30.0f : -25.0f,
-        30.0f,
+        38.0f,
         (uint8_t)LH_WAVE_IMPULSE
     );
     return lh_emit_one("StabiliseLock", &pkt);
@@ -1428,7 +1525,11 @@ bool LH_CSVR_ProcessRoundStart(void) {
     g_lh.pending_dub_energy = 0.0f;
     g_lh.elites_next_left = false;
     g_lh.last_damage_ms = 0;
+    g_lh.last_explosion_damage_ms = 0;
     g_lh.last_fall_damage_ms = 0;
+    g_lh.ems_burst_start_ms = 0ULL;
+    g_lh.ems_active_until_ms = 0ULL;
+    g_lh.ems_cooldown_until_ms = 0ULL;
 
     if (now - g_lh.last_round_start_ms < 600ULL) {
         return false;
@@ -1502,11 +1603,11 @@ bool LH_CSVR_ProcessFootstep(bool is_left_foot, float volume, bool footsteps_ena
         LH_TCS_FEET_Y,
         0.10f,
         0.30f,
-        0.16f * vol,
+        0.12f + 0.10f * vol,
         0.45f,
         54.0f,
         -10.0f,
-        52.0f,
+        65.0f,
         (uint8_t)LH_WAVE_SINE
     );
     return lh_emit_one("Footstep", &pkt);
@@ -1645,6 +1746,7 @@ bool LH_CSVR_TriggerTestEffect(
         ok = LH_CSVR_ProcessFlashbang(255, 255, 255, 255, 3.0f, 2.0f, true);
     } else if (lh_strcasecmp(effect_name, "explosion") == 0) {
         g_lh.last_damage_ms = 0;
+        g_lh.last_explosion_damage_ms = 0;
         g_lh.last_explosion_ms = 0;
         const float src[3] = { 180.0f, 60.0f, 12.0f };
         ok = LH_CSVR_ProcessExplosion3D(src, 1.0f, origin, 17.0f, 0.0f);
@@ -1792,6 +1894,33 @@ bool LH_CSVR_TriggerTestEffect(
  * Reset / Lifecycle (shared + CS16Client engine glue)
  * ============================================================================ */
 
+static void lh_emit_lethal_headshot_notice(void) {
+    if (g_lh.is_dead) {
+        return;
+    }
+    /* Shared lethal headshot batch: Head + upper-chest collarbone punch so vest-only players feel fatal headshots */
+    LH_EventPacket batch[2];
+    batch[0] = lh_make_packet(
+        (uint8_t)LH_BUS_CRITICAL_IMPACT,
+        (uint8_t)LH_ZONE_HEAD,
+        (uint16_t)(LH_FLAG_ACTIVE_BRAKING | LH_FLAG_BYPASS_LIMITER | LH_FLAG_HEADSHOT | LH_FLAG_SUPPRESS_EMS),
+        0.0f, LH_TCS_HEAD_Y, 0.78f,
+        0.28f,
+        1.28f, 0.98f, 265.0f, -130.0f, 95.0f,
+        (uint8_t)LH_WAVE_TRIANGLE
+    );
+    batch[1] = lh_make_packet(
+        (uint8_t)LH_BUS_CRITICAL_IMPACT,
+        (uint8_t)LH_ZONE_TORSO,
+        (uint16_t)(LH_FLAG_ACTIVE_BRAKING | LH_FLAG_BYPASS_LIMITER | LH_FLAG_SUPPRESS_EMS),
+        0.0f, 0.78f, 0.92f,
+        0.48f,
+        1.05f, 0.92f, 195.0f, -80.0f, 118.0f,
+        (uint8_t)LH_WAVE_TRIANGLE
+    );
+    (void)lh_emit_batch("DamageHeadshot", batch, 2);
+}
+
 void LH_CSVR_ResetState(void) {
     bool was_init = g_lh.initialized;
     bool was_dbg  = g_lh.debug_logging;
@@ -1869,6 +1998,9 @@ static void lh_csvr_sync_cvars(void) {
         (void)lh_udp_configure(host, (uint16_t)port);
         snprintf(g_lh_synced_host, sizeof(g_lh_synced_host), "%s", host);
         g_lh_synced_port = port;
+        if (enabled) {
+            (void)lh_udp_send_set_active_game("standalone-CSVR");
+        }
     }
 }
 
@@ -1940,6 +2072,7 @@ void LH_CSVR_Init(void) {
     g_lh_synced_port = 0;
 
     lh_csvr_sync_cvars();
+    (void)lh_udp_send_set_active_game("standalone-CSVR");
     gEngfuncs.Con_Printf("[LibreHaptics CSVR] Native ABI v1.1 initialized (%s:%d)\n",
                          g_lh_synced_host, g_lh_synced_port);
 }
@@ -1954,6 +2087,7 @@ void LH_CSVR_Shutdown(void) {
 void LH_CSVR_OnRoundStart(void) {
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
+    (void)lh_udp_send_set_active_game("standalone-CSVR");
     (void)LH_CSVR_ProcessRoundStart();
 }
 
@@ -2195,18 +2329,8 @@ void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
-    if (was_headshot && !g_lh.is_dead) {
-        /* Lethal headshot confirmation before PlayerDeath */
-        LH_EventPacket hs = lh_make_packet(
-            (uint8_t)LH_BUS_CRITICAL_IMPACT,
-            (uint8_t)LH_ZONE_HEAD,
-            (uint16_t)(LH_FLAG_ACTIVE_BRAKING | LH_FLAG_HEADSHOT | LH_FLAG_PREFER_EMS),
-            0.0f, LH_TCS_HEAD_Y, 0.78f,
-            0.25f,
-            1.32f, 0.98f, 265.0f, -130.0f, 75.0f,
-            (uint8_t)LH_WAVE_TRIANGLE
-        );
-        (void)lh_emit_one("DamageHeadshot", &hs);
+    if (was_headshot) {
+        lh_emit_lethal_headshot_notice();
     }
     (void)LH_CSVR_ProcessDeath();
 }
@@ -2224,6 +2348,7 @@ void LH_CSVR_OnMoneyChanged(int old_money, int new_money) {
 void LH_CSVR_Init(void) {
     LH_CSVR_ResetState();
     g_lh.initialized = true;
+    (void)lh_udp_send_set_active_game("standalone-CSVR");
 }
 
 void LH_CSVR_Shutdown(void) {
@@ -2232,7 +2357,10 @@ void LH_CSVR_Shutdown(void) {
 }
 
 void LH_CSVR_OnFrame(void) {}
-void LH_CSVR_OnRoundStart(void) { (void)LH_CSVR_ProcessRoundStart(); }
+void LH_CSVR_OnRoundStart(void) {
+    (void)lh_udp_send_set_active_game("standalone-CSVR");
+    (void)LH_CSVR_ProcessRoundStart();
+}
 void LH_CSVR_OnHealthChanged(int new_health) {
     if (new_health <= 0 && g_lh.last_health > 0) (void)LH_CSVR_ProcessDeath();
     else if (new_health > 0 && g_lh.is_dead) g_lh.is_dead = false;
@@ -2282,7 +2410,11 @@ void LH_CSVR_OnWeaponSwitch(int new_weapon_id) {
 void LH_CSVR_OnLanding(float fall_velocity) { (void)LH_CSVR_ProcessLanding(fall_velocity); }
 void LH_CSVR_OnFootstep(bool is_left_foot, float volume) { (void)LH_CSVR_ProcessFootstep(is_left_foot, volume, true); }
 void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
-    (void)was_headshot; (void)weapon_name; (void)LH_CSVR_ProcessDeath();
+    (void)weapon_name;
+    if (was_headshot) {
+        lh_emit_lethal_headshot_notice();
+    }
+    (void)LH_CSVR_ProcessDeath();
 }
 void LH_CSVR_OnMoneyChanged(int old_money, int new_money) {
     if (old_money > 0 && new_money < old_money && (old_money - new_money) >= 50)

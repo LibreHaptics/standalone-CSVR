@@ -282,6 +282,10 @@ LH_CSVR_API bool LH_CSVR_TriggerTestEffect(
     bool        is_stabilised
 );
 
+#ifdef LH_STANDALONE_TEST
+LH_CSVR_API void LH_CSVR_SetTestNowMs(uint64_t now_ms);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

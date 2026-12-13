@@ -190,9 +190,10 @@ static void test_damage_kevlar_headshot_death(UdpCapture &cap) {
     if (pkts.size() == 1) {
         CHECK(pkts[0].bus_id == LH_BUS_CRITICAL_IMPACT, "Damage bus CriticalImpact");
         CHECK(pkts[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageBullet"), "Tag DamageBullet");
+        CHECK((pkts[0].flags & LH_FLAG_PENETRATION) == 0, "Normal C.1 DamageBullet must NOT set LH_FLAG_PENETRATION");
         CHECK_NEAR(pkts[0].entry_pos[0], -1.0f, 0.05f, "Left hit X ~ -1.0");
         CHECK_NEAR(pkts[0].entry_pos[2],  0.0f, 0.05f, "Left hit Z ~ 0.0");
-        CHECK((pkts[0].flags & LH_FLAG_PREFER_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "DamageBullet sets PREFER_EMS");
+        CHECK((pkts[0].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "DamageBullet torso packet suppresses EMS");
     }
 
     /* 2. Kevlar majority + KevlarBreak (must have distinct hashes!) */
@@ -205,6 +206,7 @@ static void test_damage_kevlar_headshot_death(UdpCapture &cap) {
     CHECK(dg2.size() == 1, "KevlarBreak separate datagram received");
     if (dg1.size() == 1 && dg2.size() == 1) {
         CHECK(dg1[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageKevlar"), "First packet is DamageKevlar");
+        CHECK((dg1[0].flags & LH_FLAG_PENETRATION) == 0, "DamageKevlar must NOT set LH_FLAG_PENETRATION");
         CHECK(dg2[0].payload.synth.effect_hash == lh_fnv1a_hash("KevlarBreak"), "Second packet is KevlarBreak");
         CHECK(dg1[0].payload.synth.effect_hash != dg2[0].payload.synth.effect_hash, "DamageKevlar and KevlarBreak have distinct hashes");
         CHECK((dg2[0].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(dg2[0].flags), "KevlarBreak suppresses EMS");
@@ -219,7 +221,7 @@ static void test_damage_kevlar_headshot_death(UdpCapture &cap) {
     if (pkts.size() == 2) {
         CHECK(pkts[0].zone_hint == LH_ZONE_HEAD, "Headshot[0] zone LH_ZONE_HEAD");
         CHECK((pkts[0].flags & LH_FLAG_HEADSHOT) != 0, "Headshot[0] flag set");
-        CHECK((pkts[0].flags & LH_FLAG_PREFER_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "Headshot[0] prefers EMS");
+        CHECK((pkts[0].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "Headshot[0] suppresses EMS");
         CHECK(pkts[1].zone_hint == LH_ZONE_TORSO, "Headshot[1] collar punch on LH_ZONE_TORSO");
         CHECK((pkts[1].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(pkts[1].flags), "Headshot[1] suppresses EMS");
         CHECK(pkts[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageHeadshot"), "Tag DamageHeadshot");
@@ -232,7 +234,7 @@ static void test_damage_kevlar_headshot_death(UdpCapture &cap) {
     pkts = cap.recv_one_datagram();
     CHECK(pkts.size() == 1 && pkts[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageKnife"), "Tag DamageKnife");
     if (pkts.size() == 1) {
-        CHECK((pkts[0].flags & LH_FLAG_PREFER_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "DamageKnife prefers EMS");
+        CHECK((pkts[0].flags & LH_FLAG_SUPPRESS_EMS) != 0 && has_explicit_ems_bit(pkts[0].flags), "DamageKnife torso packet suppresses EMS");
     }
 
     /* 5. Explosion damage (BYPASS_LIMITER | SUPPRESS_EMS) */
@@ -362,14 +364,14 @@ static void test_weapons_arsenal(UdpCapture &cap) {
         CHECK(m4_loud[1].payload.synth.decay_ms >= 92.0f, "Shoulder torso_decay >= 92 ms (ERM spin-up)");
     }
 
-    /* 4. AWP monster recoil with wide shoulder spread = 1.22 */
+    /* 4. AWP monster recoil with wide shoulder spread = 1.05 */
     CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_AWP, false, true, false, LH_CSVR_ELITES_AUTO), "AWP shot");
     auto awp = cap.recv_one_datagram();
     CHECK(awp.size() == 3, "AWP 2H emits 3-packet batch");
     if (awp.size() == 3) {
         CHECK(awp[0].payload.synth.effect_hash == lh_fnv1a_hash("AWP"), "AWP hash");
         CHECK(awp[1].zone_hint == LH_ZONE_TORSO, "AWP packet[1] is shoulder torso");
-        CHECK_NEAR(awp[1].spread_radius, 1.22f, 0.01f, "AWP shoulder spread == 1.22 (wraps chest & back)");
+        CHECK_NEAR(awp[1].spread_radius, 1.05f, 0.01f, "AWP shoulder spread == 1.05 (wraps chest & back)");
         CHECK(awp[1].payload.synth.decay_ms >= 92.0f, "AWP shoulder decay >= 92 ms");
     }
 
@@ -492,11 +494,176 @@ static void test_pickups_c4_explosion_heartbeat_and_all_test_cmds(UdpCapture &ca
         CHECK(!received.empty(), eff);
         for (const auto &p : received) {
             CHECK(has_explicit_ems_bit(p.flags), eff);
-            CHECK(p.payload.synth.effect_hash != 0u, eff);
+            if ((p.flags & LH_FLAG_PENETRATION) == 0u) {
+                CHECK(p.payload.synth.effect_hash != 0u, eff);
+                CHECK(p.payload.synth.energy >= 0.0f && p.payload.synth.energy <= 2.0f, eff);
+            }
             CHECK(p.spread_radius >= 0.01f && p.spread_radius <= 2.50f, eff);
-            CHECK(p.payload.synth.energy >= 0.0f && p.payload.synth.energy <= 2.0f, eff);
         }
     }
+}
+
+static void test_c2_penetration_wave6_explosion_and_anti_tetanus(UdpCapture &cap) {
+    LH_CSVR_ResetState();
+    LH_CSVR_SetTestNowMs(0ULL);
+    cap.drain();
+    const float origin[3] = { 0.0f, 0.0f, 0.0f };
+    const float front_src[3] = { 120.0f, 0.0f, 10.0f };
+
+    /* 1. Wave 6 SetActiveGame on OnRoundStart */
+    LH_CSVR_OnRoundStart();
+    auto rs_pkts = cap.recv_all_available();
+    CHECK(rs_pkts.size() >= 2, "OnRoundStart emits SetActiveGame + RoundStart");
+    if (!rs_pkts.empty()) {
+        CHECK(rs_pkts[0].payload_type == LH_PAYLOAD_CONTROL, "SetActiveGame uses LH_PAYLOAD_CONTROL");
+        CHECK(rs_pkts[0].payload.control.control_op == LH_CONTROL_SET_ACTIVE_GAME, "SetActiveGame control_op");
+        CHECK(std::strncmp(rs_pkts[0].payload.control.data.game_id, "standalone-CSVR", 15) == 0,
+              "SetActiveGame carries standalone-CSVR");
+    }
+
+    /* 2. Heavy piercing sniper hit -> genuine C.2 Penetration with zeroed bytes 0x38..0x3F & safe scaling */
+    cap.drain();
+    lh_udp_set_intensity(0.5f);
+    CHECK(LH_CSVR_ProcessDamage(0, 75, (1u << 1), front_src, origin, 17.0f, 0.0f, 0, 100, false, false),
+          "Heavy piercing hit emits C.2 Penetration");
+    auto c2 = cap.recv_one_datagram();
+    lh_udp_set_intensity(1.0f);
+    CHECK(c2.size() == 1, "C.2 penetration emits 1 packet");
+    if (c2.size() == 1) {
+        CHECK((c2[0].flags & LH_FLAG_PENETRATION) != 0, "Heavy piercing bullet sets LH_FLAG_PENETRATION");
+        CHECK_NEAR(c2[0].payload.trajectory.exit_dir[0], 0.0f, 0.02f, "C.2 exit_dir.x == 0");
+        CHECK_NEAR(c2[0].payload.trajectory.exit_dir[2], -1.0f, 0.02f, "C.2 exit_dir.z == -1 (exit back)");
+        CHECK(c2[0].payload.trajectory.penetration_depth >= 0.50f, "C.2 penetration_depth >= 0.50");
+        CHECK(c2[0].payload.trajectory.exit_energy > 0.10f && c2[0].payload.trajectory.exit_energy <= 0.70f,
+              "Intensity 0.5x scales C.2 exit_energy without corrupting exit_dir");
+        for (int i = 0; i < 8; ++i) {
+            CHECK(c2[0].payload.trajectory.reserved[i] == 0u, "C.2 reserved bytes 0x38..0x3F strictly zero");
+        }
+    }
+
+    /* 3. Fatal headshot via OnDeathNoticeLocal includes Head + Collarbone Torso layer before PlayerDeath */
+    LH_CSVR_ResetState();
+    cap.drain();
+    LH_CSVR_OnDeathNoticeLocal(true, "ak47");
+    auto hs_batch = cap.recv_one_datagram();
+    auto death_pkt = cap.recv_one_datagram();
+    CHECK(hs_batch.size() == 2, "OnDeathNoticeLocal fatal headshot emits Head + Torso collar batch");
+    if (hs_batch.size() == 2) {
+        CHECK(hs_batch[0].zone_hint == LH_ZONE_HEAD && (hs_batch[0].flags & LH_FLAG_HEADSHOT) != 0,
+              "Notice[0] is Head headshot");
+        CHECK(hs_batch[1].zone_hint == LH_ZONE_TORSO && hs_batch[1].entry_pos[1] > 0.5f,
+              "Notice[1] is collarbone Torso layer");
+        CHECK(hs_batch[0].payload.synth.effect_hash == lh_fnv1a_hash("DamageHeadshot"),
+              "Notice shares DamageHeadshot hash");
+    }
+    CHECK(death_pkt.size() == 1 && death_pkt[0].payload.synth.effect_hash == lh_fnv1a_hash("PlayerDeath"),
+          "PlayerDeath arrives after lethal headshot notice");
+
+    /* 4. ProcessExplosion3D NOT suppressed by bullet damage, but IS suppressed by explosion damage */
+    LH_CSVR_ResetState();
+    LH_CSVR_SetTestNowMs(5000ULL);
+    cap.drain();
+    CHECK(LH_CSVR_ProcessDamage(0, 18, (1u << 1), front_src, origin, 17.0f, 0.0f, 0, 100, false, false),
+          "Bullet damage first");
+    cap.drain();
+    const float explo_pos[3] = { 160.0f, 0.0f, 10.0f };
+    CHECK(LH_CSVR_ProcessExplosion3D(explo_pos, 1.0f, origin, 17.0f, 0.0f),
+          "Explosion3D must NOT be suppressed by recent bullet damage");
+    cap.drain();
+    LH_CSVR_SetTestNowMs(6000ULL);
+    CHECK(LH_CSVR_ProcessDamage(0, 30, (1u << 24), front_src, origin, 17.0f, 0.0f, 0, 100, false, false),
+          "Direct HE grenade damage stamps explosion timer");
+    LH_CSVR_SetTestNowMs(6050ULL);
+    CHECK(!LH_CSVR_ProcessExplosion3D(explo_pos, 1.0f, origin, 17.0f, 0.0f),
+          "Duplicate Explosion3D within 180 ms of explosion damage is suppressed");
+
+    /* 5. Full-auto Anti-Tetanus EMS pacing: > 1.8 s continuous P90 burst inserts >= 220 ms EMS pause */
+    LH_CSVR_ResetState();
+    cap.drain();
+    uint64_t first_suppressed_ms = 0ULL;
+    uint64_t last_ems_active_until_ms = 0ULL;
+    uint64_t resumed_ems_ms = 0ULL;
+    bool saw_initial_ems = false;
+    bool saw_ems_pause = false;
+    for (uint64_t t = 10000ULL; t <= 12500ULL; t += 90ULL) {
+        LH_CSVR_SetTestNowMs(t);
+        cap.drain();
+        CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_P90, false, true, false, LH_CSVR_ELITES_AUTO),
+              "P90 shot emitted during full-auto burst");
+        auto shot = cap.recv_one_datagram();
+        CHECK(shot.size() == 3, "P90 2H emits 3 packets");
+        if (shot.size() == 3) {
+            CHECK((shot[1].flags & LH_FLAG_SUPPRESS_EMS) != 0, "Torso shoulder packet always suppresses EMS");
+            bool arm_has_ems = (shot[0].flags & LH_FLAG_PREFER_EMS) != 0;
+            if (t == 10000ULL && arm_has_ems) {
+                saw_initial_ems = true;
+            }
+            if (!saw_ems_pause && arm_has_ems) {
+                last_ems_active_until_ms = t + 52ULL;
+            }
+            if (saw_initial_ems && !saw_ems_pause && !arm_has_ems) {
+                saw_ems_pause = true;
+                first_suppressed_ms = t;
+            } else if (saw_ems_pause && resumed_ems_ms == 0ULL && arm_has_ems) {
+                resumed_ems_ms = t;
+            }
+        }
+    }
+    CHECK(saw_initial_ems && saw_ems_pause && resumed_ems_ms > first_suppressed_ms,
+          "Full-auto burst triggered Anti-Tetanus EMS rest and cleanly resumed");
+    CHECK((resumed_ems_ms - first_suppressed_ms) >= 220ULL,
+          "Full-auto Anti-Tetanus EMS pause >= 220 ms");
+    CHECK(resumed_ems_ms >= last_ems_active_until_ms + 220ULL,
+          "Full-auto Anti-Tetanus real post-decay EMS silence >= 220 ms");
+
+    /* 6. Global Anti-Tetanus post-decay silence & alternating DualElites tracking */
+    LH_CSVR_ResetState();
+    cap.drain();
+    // P90 decay is 52 ms: shots spaced 230 ms apart have only 178 ms (< 220 ms) real EMS silence, so burst continues and triggers rest after 1800 ms
+    bool saw_230ms_pause = false;
+    for (uint64_t t = 20000ULL; t <= 22300ULL; t += 230ULL) {
+        LH_CSVR_SetTestNowMs(t);
+        cap.drain();
+        CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_P90, false, true, false, LH_CSVR_ELITES_AUTO),
+              "P90 shot at 230 ms cadence emitted");
+        auto shot = cap.recv_one_datagram();
+        if (t >= 21800ULL && !shot.empty() && (shot[0].flags & LH_FLAG_PREFER_EMS) == 0u) {
+            saw_230ms_pause = true;
+            break;
+        }
+    }
+    CHECK(saw_230ms_pause, "Post-decay silence < 220 ms does not falsely reset Anti-Tetanus burst");
+
+    // Alternating DualElites (L/R) at 160 ms cadence: each arm fires every 320 ms (268 ms >= 220 ms per-arm silence),
+    // while global alternation has only 108 ms < 220 ms silence, proving global Anti-Tetanus tracking triggers rest after 1800 ms
+    LH_CSVR_ResetState();
+    cap.drain();
+    bool saw_elites_pause = false;
+    for (uint64_t t = 30000ULL; t <= 32600ULL; t += 160ULL) {
+        LH_CSVR_SetTestNowMs(t);
+        cap.drain();
+        CHECK(LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_ELITES, false, false, false, LH_CSVR_ELITES_AUTO),
+              "DualElites shot emitted");
+        auto shot = cap.recv_one_datagram();
+        if (t >= 31800ULL && !shot.empty() && (shot[0].flags & LH_FLAG_PREFER_EMS) == 0u) {
+            saw_elites_pause = true;
+            break;
+        }
+    }
+    CHECK(saw_elites_pause, "Alternating DualElites trigger global Anti-Tetanus rest after 1800 ms");
+
+    /* 7. Heavy sniper hit to feet stays LH_ZONE_FEET without C.2 Torso promotion */
+    LH_CSVR_ResetState();
+    cap.drain();
+    const float foot_src[3] = { 120.0f, 0.0f, -20.0f };
+    CHECK(LH_CSVR_ProcessDamage(0, 75, (1u << 1), foot_src, origin, 17.0f, 0.0f, 0, 100, false, false),
+          "Heavy foot bullet damage");
+    auto foot_pkts = cap.recv_one_datagram();
+    CHECK(foot_pkts.size() == 1 && foot_pkts[0].zone_hint == LH_ZONE_FEET &&
+          (foot_pkts[0].flags & LH_FLAG_PENETRATION) == 0u,
+          "Heavy bullet to feet stays LH_ZONE_FEET without C.2 promotion");
+
+    LH_CSVR_SetTestNowMs(0ULL);
 }
 
 int main() {
@@ -517,6 +684,7 @@ int main() {
     test_flashbang(cap);
     test_weapons_arsenal(cap);
     test_pickups_c4_explosion_heartbeat_and_all_test_cmds(cap);
+    test_c2_penetration_wave6_explosion_and_anti_tetanus(cap);
 
     LH_UdpStats stats;
     std::memset(&stats, 0, sizeof(stats));
