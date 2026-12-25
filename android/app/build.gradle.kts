@@ -56,8 +56,8 @@ android {
     defaultConfig {
         applicationId = "com.lvonasek"
         applicationIdSuffix = "csvr"
-        versionCode = 109
-        versionName = "1.0.7.2"
+        versionCode = 110
+        versionName = "1.0.7.3"
         minSdk = 26
         targetSdk = 26
         compileSdk = 34
