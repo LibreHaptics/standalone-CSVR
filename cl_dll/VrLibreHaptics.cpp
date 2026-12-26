@@ -27,6 +27,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <mutex>
+
+static std::recursive_mutex g_lh_mutex;
 
 #ifndef LH_STANDALONE_TEST
 #include "hud.h"
@@ -137,6 +140,7 @@ static LH_CSVR_RuntimeState g_lh = {};
 static uint64_t g_lh_test_now_ms = 0ULL;
 
 void LH_CSVR_SetTestNowMs(uint64_t now_ms) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     g_lh_test_now_ms = now_ms;
 }
 #endif
@@ -310,6 +314,7 @@ LH_CSVR_TcsHitPoint LH_CSVR_ProjectWorldDelta(
     float torso_yaw_deg,
     bool  has_exact_height
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     LH_CSVR_TcsHitPoint out;
     memset(&out, 0, sizeof(out));
 
@@ -427,6 +432,7 @@ static bool lh_emit_kevlar_break(void) {
  * ============================================================================ */
 
 bool LH_CSVR_ProcessDeath(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (g_lh.is_dead) {
         return false;
     }
@@ -464,6 +470,7 @@ bool LH_CSVR_ProcessDamage(
     bool         has_helmet,
     bool         force_headshot
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (g_lh.is_dead) {
         /* Suppress redundant post-mortem damage packets until respawn / RoundStart */
         return false;
@@ -712,6 +719,7 @@ bool LH_CSVR_ProcessFlashbang(
     float hold_sec,
     bool  flashbang_enabled
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!flashbang_enabled) {
         return false;
     }
@@ -941,6 +949,7 @@ bool LH_CSVR_ProcessWeaponFire(
     bool             alt_or_silenced,
     int              elites_hand_override
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     switch (weapon) {
         /* ---------- Pistols (6) ---------- */
         case LH_CSVR_WEAP_GLOCK18:
@@ -1204,6 +1213,7 @@ bool LH_CSVR_ProcessExplosion3D(
     float       view_ofs_z,
     float       torso_yaw_deg
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!lh_vec3_finite(explo_pos) || !lh_vec3_finite(player_origin)) {
         return false;
     }
@@ -1264,6 +1274,7 @@ bool LH_CSVR_ProcessC4(
     float           torso_yaw_deg,
     bool            is_left_hand
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     bool right_hand = !is_left_hand;
     float hand_x = right_hand ? LH_TCS_HAND_X : -LH_TCS_HAND_X;
@@ -1351,6 +1362,7 @@ bool LH_CSVR_ProcessC4(
 }
 
 bool LH_CSVR_ProcessFlashlight(bool is_on, bool is_left_hand) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     if (now - g_lh.last_flashlight_ms < 80ULL) {
         return false;
@@ -1378,6 +1390,7 @@ bool LH_CSVR_ProcessFlashlight(bool is_on, bool is_left_hand) {
 }
 
 bool LH_CSVR_ProcessPickup(LH_CSVR_PickupKind kind, bool is_left_hand) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     bool right_hand = !is_left_hand;
     float arm_x = right_hand ? LH_TCS_ARM_X : -LH_TCS_ARM_X;
@@ -1438,6 +1451,7 @@ bool LH_CSVR_ProcessPickup(LH_CSVR_PickupKind kind, bool is_left_hand) {
 }
 
 bool LH_CSVR_ProcessWeaponReload(bool is_left_hand) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     if (now - g_lh.last_reload_ms < 250ULL) {
         return false;
@@ -1464,6 +1478,7 @@ bool LH_CSVR_ProcessWeaponReload(bool is_left_hand) {
 }
 
 bool LH_CSVR_ProcessWeaponSwitch(bool is_left_hand) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     if (now - g_lh.last_switch_ms < 120ULL) {
         return false;
@@ -1490,6 +1505,7 @@ bool LH_CSVR_ProcessWeaponSwitch(bool is_left_hand) {
 }
 
 bool LH_CSVR_ProcessStabiliseLock(bool locked, bool is_left_hand) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     if (now - g_lh.last_stabilise_ms < 120ULL) {
         return false;
@@ -1518,6 +1534,7 @@ bool LH_CSVR_ProcessStabiliseLock(bool locked, bool is_left_hand) {
 }
 
 bool LH_CSVR_ProcessRoundStart(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     uint64_t now = lh_now_ms();
     g_lh.is_dead = false;
     g_lh.last_health = 100;
@@ -1553,6 +1570,7 @@ bool LH_CSVR_ProcessRoundStart(void) {
 }
 
 bool LH_CSVR_ProcessLanding(float fall_velocity) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!isfinite(fall_velocity) || fall_velocity < 180.0f) {
         return false;
     }
@@ -1585,6 +1603,7 @@ bool LH_CSVR_ProcessLanding(float fall_velocity) {
 }
 
 bool LH_CSVR_ProcessFootstep(bool is_left_foot, float volume, bool footsteps_enabled) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!footsteps_enabled) {
         return false;
     }
@@ -1624,6 +1643,7 @@ void LH_CSVR_ProcessFrameState(
     bool     is_stabilised,
     bool     heartbeat_enabled
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     g_lh.last_armor = (armor >= 0) ? armor : 0;
 
     if (!in_game || is_dead || is_spectator || health <= 0) {
@@ -1708,6 +1728,7 @@ bool LH_CSVR_TriggerTestEffect(
     bool        is_left_hand,
     bool        is_stabilised
 ) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!effect_name || !effect_name[0]) {
         return false;
     }
@@ -1922,6 +1943,7 @@ static void lh_emit_lethal_headshot_notice(void) {
 }
 
 void LH_CSVR_ResetState(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     bool was_init = g_lh.initialized;
     bool was_dbg  = g_lh.debug_logging;
     memset(&g_lh, 0, sizeof(g_lh));
@@ -2049,6 +2071,7 @@ static void LH_CSVR_CmdTest(void) {
 }
 
 void LH_CSVR_Init(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (g_lh.initialized) {
         return;
     }
@@ -2078,6 +2101,7 @@ void LH_CSVR_Init(void) {
 }
 
 void LH_CSVR_Shutdown(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     lh_udp_shutdown();
     g_lh.initialized = false;
     g_lh_synced_host[0] = '\0';
@@ -2085,6 +2109,7 @@ void LH_CSVR_Shutdown(void) {
 }
 
 void LH_CSVR_OnRoundStart(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     (void)lh_udp_send_set_active_game("standalone-CSVR");
@@ -2092,6 +2117,7 @@ void LH_CSVR_OnRoundStart(void) {
 }
 
 void LH_CSVR_OnFrame(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2134,6 +2160,7 @@ void LH_CSVR_OnFrame(void) {
 }
 
 void LH_CSVR_OnHealthChanged(int new_health) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2146,6 +2173,7 @@ void LH_CSVR_OnHealthChanged(int new_health) {
 }
 
 void LH_CSVR_OnBatteryChanged(int new_armor, bool has_helmet) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2161,6 +2189,7 @@ void LH_CSVR_OnBatteryChanged(int new_armor, bool has_helmet) {
 }
 
 void LH_CSVR_OnDamageMsg(int armor_dmg, int health_dmg, uint32_t bits_damage, const float vec_from[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2184,6 +2213,7 @@ void LH_CSVR_OnDamageMsg(int armor_dmg, int health_dmg, uint32_t bits_damage, co
 }
 
 void LH_CSVR_OnScreenFadeMsg(int r, int g, int b, int alpha, float duration_sec, float hold_sec) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     bool fb_on = (!g_lh_flashbang || g_lh_flashbang->value > 0.5f);
@@ -2191,12 +2221,14 @@ void LH_CSVR_OnScreenFadeMsg(int r, int g, int b, int alpha, float duration_sec,
 }
 
 void LH_CSVR_OnFlashlightToggle(bool is_on) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     (void)LH_CSVR_ProcessFlashlight(is_on, lh_csvr_is_left_handed());
 }
 
 void LH_CSVR_OnWeaponFire(LH_CSVR_WeaponId weapon, bool alt_or_silenced, int elites_hand_override) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     if (weapon == LH_CSVR_WEAP_KNIFE_SWING ||
         weapon == LH_CSVR_WEAP_KNIFE_SLASH ||
@@ -2218,6 +2250,7 @@ void LH_CSVR_OnWeaponFire(LH_CSVR_WeaponId weapon, bool alt_or_silenced, int eli
 }
 
 void LH_CSVR_OnKnifeAttack(bool is_stab, const float vec_src[3], const float vec_end[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized || !g_runfuncs) return;
     bool did_hit = false;
     if (lh_vec3_finite(vec_src) && lh_vec3_finite(vec_end) &&
@@ -2247,11 +2280,13 @@ void LH_CSVR_OnKnifeAttack(bool is_stab, const float vec_src[3], const float vec
 }
 
 void LH_CSVR_OnGrenadeThrow(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized || !g_runfuncs) return;
     LH_CSVR_OnWeaponFire(LH_CSVR_WEAP_GRENADE_THROW, false, LH_CSVR_ELITES_AUTO);
 }
 
 void LH_CSVR_OnExplosionEvent(const float explo_pos[3], float radius_scale) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2269,6 +2304,7 @@ void LH_CSVR_OnExplosionEvent(const float explo_pos[3], float radius_scale) {
 }
 
 void LH_CSVR_OnC4Event(LH_CSVR_C4Event ev, const float bomb_pos[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
 
@@ -2285,18 +2321,21 @@ void LH_CSVR_OnC4Event(LH_CSVR_C4Event ev, const float bomb_pos[3]) {
 }
 
 void LH_CSVR_OnPickupEvent(LH_CSVR_PickupKind kind) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     (void)LH_CSVR_ProcessPickup(kind, lh_csvr_is_left_handed());
 }
 
 void LH_CSVR_OnWeaponReload(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     (void)LH_CSVR_ProcessWeaponReload(lh_csvr_is_left_handed());
 }
 
 void LH_CSVR_OnWeaponSwitch(int new_weapon_id) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     if (new_weapon_id <= 0 || new_weapon_id == g_lh.last_weapon_id) {
         return;
@@ -2312,12 +2351,14 @@ void LH_CSVR_OnWeaponSwitch(int new_weapon_id) {
 }
 
 void LH_CSVR_OnLanding(float fall_velocity) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     (void)LH_CSVR_ProcessLanding(fall_velocity);
 }
 
 void LH_CSVR_OnFootstep(bool is_left_foot, float volume) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
     bool enabled = (g_lh_footsteps && g_lh_footsteps->value > 0.5f);
@@ -2325,6 +2366,7 @@ void LH_CSVR_OnFootstep(bool is_left_foot, float volume) {
 }
 
 void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)weapon_name;
     if (!g_lh.initialized) return;
     lh_csvr_sync_cvars();
@@ -2336,6 +2378,7 @@ void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
 }
 
 void LH_CSVR_OnMoneyChanged(int old_money, int new_money) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (!g_lh.initialized) return;
     if (old_money > 0 && new_money < old_money && (old_money - new_money) >= 50) {
         lh_csvr_sync_cvars();
@@ -2346,27 +2389,33 @@ void LH_CSVR_OnMoneyChanged(int old_money, int new_money) {
 #else /* LH_STANDALONE_TEST */
 
 void LH_CSVR_Init(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     LH_CSVR_ResetState();
     g_lh.initialized = true;
     (void)lh_udp_send_set_active_game("standalone-CSVR");
 }
 
 void LH_CSVR_Shutdown(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     lh_udp_shutdown();
     g_lh.initialized = false;
 }
 
-void LH_CSVR_OnFrame(void) {}
+void LH_CSVR_OnFrame(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);}
 void LH_CSVR_OnRoundStart(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)lh_udp_send_set_active_game("standalone-CSVR");
     (void)LH_CSVR_ProcessRoundStart();
 }
 void LH_CSVR_OnHealthChanged(int new_health) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (new_health <= 0 && g_lh.last_health > 0) (void)LH_CSVR_ProcessDeath();
     else if (new_health > 0 && g_lh.is_dead) g_lh.is_dead = false;
     g_lh.last_health = new_health;
 }
 void LH_CSVR_OnBatteryChanged(int new_armor, bool has_helmet) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     int prev = g_lh.last_armor;
     g_lh.last_armor = (new_armor >= 0) ? new_armor : 0;
     g_lh.has_helmet = has_helmet;
@@ -2374,42 +2423,56 @@ void LH_CSVR_OnBatteryChanged(int new_armor, bool has_helmet) {
     else if (prev > 0 && new_armor == 0 && (lh_now_ms() - g_lh.last_damage_ms < 200ULL)) (void)lh_emit_kevlar_break();
 }
 void LH_CSVR_OnDamageMsg(int armor_dmg, int health_dmg, uint32_t bits_damage, const float vec_from[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     const float origin[3] = { 0.0f, 0.0f, 0.0f };
     (void)LH_CSVR_ProcessDamage(armor_dmg, health_dmg, bits_damage, vec_from, origin, 17.0f, 0.0f, g_lh.last_armor, g_lh.last_health, g_lh.has_helmet, false);
 }
 void LH_CSVR_OnScreenFadeMsg(int r, int g, int b, int alpha, float duration_sec, float hold_sec) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)LH_CSVR_ProcessFlashbang(r, g, b, alpha, duration_sec, hold_sec, true);
 }
-void LH_CSVR_OnFlashlightToggle(bool is_on) { (void)LH_CSVR_ProcessFlashlight(is_on, false); }
+void LH_CSVR_OnFlashlightToggle(bool is_on) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex); (void)LH_CSVR_ProcessFlashlight(is_on, false); }
 void LH_CSVR_OnWeaponFire(LH_CSVR_WeaponId weapon, bool alt_or_silenced, int elites_hand_override) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)LH_CSVR_ProcessWeaponFire(weapon, false, false, alt_or_silenced, elites_hand_override);
 }
 void LH_CSVR_OnKnifeAttack(bool is_stab, const float vec_src[3], const float vec_end[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)vec_src; (void)vec_end;
     (void)LH_CSVR_ProcessWeaponFire(is_stab ? LH_CSVR_WEAP_KNIFE_STAB : LH_CSVR_WEAP_KNIFE_SLASH, false, false, false, LH_CSVR_ELITES_AUTO);
 }
 void LH_CSVR_OnGrenadeThrow(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)LH_CSVR_ProcessWeaponFire(LH_CSVR_WEAP_GRENADE_THROW, false, false, false, LH_CSVR_ELITES_AUTO);
 }
 void LH_CSVR_OnExplosionEvent(const float explo_pos[3], float radius_scale) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     const float origin[3] = { 0.0f, 0.0f, 0.0f };
     (void)LH_CSVR_ProcessExplosion3D(explo_pos, radius_scale, origin, 17.0f, 0.0f);
 }
 void LH_CSVR_OnC4Event(LH_CSVR_C4Event ev, const float bomb_pos[3]) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     const float origin[3] = { 0.0f, 0.0f, 0.0f };
     (void)LH_CSVR_ProcessC4(ev, bomb_pos, origin, 0.0f, false);
 }
-void LH_CSVR_OnPickupEvent(LH_CSVR_PickupKind kind) { (void)LH_CSVR_ProcessPickup(kind, false); }
-void LH_CSVR_OnWeaponReload(void) { (void)LH_CSVR_ProcessWeaponReload(false); }
+void LH_CSVR_OnPickupEvent(LH_CSVR_PickupKind kind) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex); (void)LH_CSVR_ProcessPickup(kind, false); }
+void LH_CSVR_OnWeaponReload(void) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex); (void)LH_CSVR_ProcessWeaponReload(false); }
 void LH_CSVR_OnWeaponSwitch(int new_weapon_id) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (new_weapon_id <= 0 || new_weapon_id == g_lh.last_weapon_id) return;
     int prev = g_lh.last_weapon_id;
     g_lh.last_weapon_id = new_weapon_id;
     if (prev != 0) (void)LH_CSVR_ProcessWeaponSwitch(false);
 }
-void LH_CSVR_OnLanding(float fall_velocity) { (void)LH_CSVR_ProcessLanding(fall_velocity); }
-void LH_CSVR_OnFootstep(bool is_left_foot, float volume) { (void)LH_CSVR_ProcessFootstep(is_left_foot, volume, true); }
+void LH_CSVR_OnLanding(float fall_velocity) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex); (void)LH_CSVR_ProcessLanding(fall_velocity); }
+void LH_CSVR_OnFootstep(bool is_left_foot, float volume) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex); (void)LH_CSVR_ProcessFootstep(is_left_foot, volume, true); }
 void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     (void)weapon_name;
     if (was_headshot) {
         lh_emit_lethal_headshot_notice();
@@ -2417,6 +2480,7 @@ void LH_CSVR_OnDeathNoticeLocal(bool was_headshot, const char *weapon_name) {
     (void)LH_CSVR_ProcessDeath();
 }
 void LH_CSVR_OnMoneyChanged(int old_money, int new_money) {
+    std::lock_guard<std::recursive_mutex> lh_lock(g_lh_mutex);
     if (old_money > 0 && new_money < old_money && (old_money - new_money) >= 50)
         (void)LH_CSVR_ProcessPickup(LH_CSVR_PICKUP_BUY_EQUIP, false);
 }

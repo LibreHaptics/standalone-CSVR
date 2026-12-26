@@ -93,3 +93,9 @@ Every outgoing parametric `LH_EventPacket` stamps a deterministic 32-bit **FNV-1
 ### Build Outputs
 - `CSVR-1.0.7.1-arm64.apk` (staged at repository root for Release builds)
 - `android/app/build/outputs/apk/release/app-release.apk`
+
+---
+
+## Disclaimer
+
+This is an unofficial community integration and is not affiliated with, endorsed by, or sponsored by Valve Corporation. All trademarks belong to their respective owners.
